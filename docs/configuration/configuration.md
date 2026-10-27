@@ -596,4 +596,5 @@ Example: `config.chatbot.yaml` sets Chatbot Toolkit options such as `ui_enabled`
 | See every CLI command and flag that reads this file | [CLI Reference](../reference/cli.md) |
 | Configure per-node CPU pinning (`kubernetes_cpu_policy: nri-balloons`) in depth | [NRI CPU Balloons](nri-cpu-balloons.md) |
 | Set up soft affinity for platform vs. inference workloads (`node_topology_enabled`) | [Node Topology & Workload Placement](node-topology.md) |
+| Set up TDX attestation for cluster inside virtual machine with Intel:tm: TDX | [Intel:tm: TDX Attestation]() |
 | Go from a fresh clone to a running cluster using these settings | [Deployment Guide](../deployment/install-platform.md) |

@@ -68,6 +68,9 @@ keda_enabled: false                       # event-driven autoscaling (Custom Met
 velero_enabled: false                     # backup and restore; needs CSI-snapshot storage
 kata_containers_enabled: false            # microVM runtime for the Agent Sandbox (agent-toolkit)
 kata_runtime: "kata-fc"                   # kata-fc | kata-qemu | both
+
+# --- TDX ---
+tdx_enabled: false
 # Inference layer: true deploys the catalog models marked autodeploy: true in env/<name>/models.yaml.
 # Commented: an active line here overrides config.inference.yaml. Docs: https://github.com/intel/inference-toolkit/blob/main/docs/configuration/catalog.md#auto-deploy-on-install
 # llm_services_deploy_models: false
@@ -135,3 +138,6 @@ envoy_gateway_upgrade: true               # Envoy Gateway 1.10.0 with ListenerSe
 # openshift_prereq_storage_probe: true         # false: no probe PVC when StorageClasses are unreadable
 # openshift_prereq_probe_namespace: "ai-solutions-preflight"
 # openshift_prereq_probe_timeout: 30           # seconds
+#
+#TDX attestation service address (only used when tdx_enabled=true)
+#kbs_address: ""
