@@ -7,3 +7,9 @@ _keycloak_pss_labels: "{{ enforce_pss | default(false) | bool }}"
 _keycloak_from_olm: false
 # Every caller is in the mesh.
 _keycloak_out_of_mesh_exceptions: []
+# CRDs the upstream operator needs (it watches all of them); install and teardown.
+__keycloak_crds:
+  - keycloaks.k8s.keycloak.org
+  - keycloakrealmimports.k8s.keycloak.org
+  - keycloakoidcclients.k8s.keycloak.org
+  - keycloaksamlclients.k8s.keycloak.org

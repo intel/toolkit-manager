@@ -37,39 +37,45 @@
     - istio_enabled | default(false) | bool
     - _keycloak_out_of_mesh_exceptions | length > 0
 
+# Runs on every install, not only the first: a keycloak_version bump must reach
+# the operator and CRDs of a running deployment.
+- name: "keycloak | Operator and CRDs"
+  when: not _keycloak_from_olm | bool
+  block:
+    - name: "keycloak | Create namespace"
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ keycloak_namespace }}"
+
+    # ── CRDs ──────────────────────────────────────────────────────────────────────
+
+    - name: "keycloak | Install Keycloak CRDs"
+      kubernetes.core.k8s:
+        src: "{{ keycloak_k8s_resources_base }}/{{ keycloak_version }}/kubernetes/{{ item }}-v1.yml"
+        state: present
+      loop: "{{ __keycloak_crds }}"
+
+    # ── Operator ──────────────────────────────────────────────────────────────────
+
+    # wait: the new operator must be up before the CR is applied, or the old one reconciles it.
+    # keycloak_image as the operator's default server image: an upgrade rolls Keycloak once, onto it.
+    - name: "keycloak | Deploy Keycloak Operator"
+      kubernetes.core.k8s:
+        definition: >-
+          {{ lookup('ansible.builtin.url', keycloak_k8s_resources_base ~ '/' ~ keycloak_version ~ '/kubernetes/kubernetes.yml', split_lines=false)
+             | ansible.builtin.regex_replace('value: quay.io/keycloak/keycloak:' ~ keycloak_version ~ '$', 'value: ' ~ keycloak_image, multiline=true)
+             | ansible.builtin.from_yaml_all | list }}
+        namespace: "{{ keycloak_namespace }}"
+        state: present
+        wait: true
+
 - name: "keycloak | Install"
   when: not _kc_installed | bool
   block:
-    - name: "keycloak | Operator and CRDs"
-      when: not _keycloak_from_olm | bool
-      block:
-        - name: "keycloak | Create namespace"
-          kubernetes.core.k8s:
-            state: present
-            definition:
-              apiVersion: v1
-              kind: Namespace
-              metadata:
-                name: "{{ keycloak_namespace }}"
-
-        # ── CRDs ──────────────────────────────────────────────────────────────────────
-
-        - name: "keycloak | Install Keycloak CRDs"
-          kubernetes.core.k8s:
-            src: "{{ keycloak_k8s_resources_base }}/{{ keycloak_version }}/kubernetes/{{ item }}"
-            state: present
-          loop:
-            - keycloaks.k8s.keycloak.org-v1.yml
-            - keycloakrealmimports.k8s.keycloak.org-v1.yml
-
-        # ── Operator ──────────────────────────────────────────────────────────────────
-
-        - name: "keycloak | Deploy Keycloak Operator"
-          kubernetes.core.k8s:
-            src: "{{ keycloak_k8s_resources_base }}/{{ keycloak_version }}/kubernetes/kubernetes.yml"
-            namespace: "{{ keycloak_namespace }}"
-            state: present
-
     - name: "keycloak | Create the instance"
       ansible.builtin.include_tasks: instance.yaml
 

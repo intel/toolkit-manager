@@ -3,7 +3,10 @@
 # Keycloak Role Defaults
 # =============================================================================
 
-keycloak_version: "26.6.0"
+keycloak_version: "26.8.2"
+# Default server image of the upstream operator, pinned to the rebuild with the fixed
+# JDK (CVE-2026-114938): the plain tag is re-pushed. Keep in step with keycloak_version.
+keycloak_image: "quay.io/keycloak/keycloak:26.8.2-3"
 keycloak_namespace: "keycloak"
 keycloak_wait_timeout: "300s"
 
