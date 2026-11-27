@@ -6,33 +6,23 @@
 # =============================================================================
 # `init` copies this file to env/<name>/global_config.yaml: edit that copy.
 # The nodes to install on go in env/<name>/nodes.yaml.
-#
-# Active lines are the defaults. "# key: value" lines are optional settings:
-# remove the "# " to use one.
-# One-off override:  ./toolkit_manager.sh install <target> -- -e key=value
+# Values here override env/<name>/config.<layer>.yaml.
 #
 #   1. Kubernetes             5. Storage
-#   2. Networking and proxy   6. Sign-in
-#   3. Domain and access      7. Advanced
-#   4. Components             8. Hardware and platform specific
+#   2. Networking and proxy   6. Advanced
+#   3. Domain and access      7. Hardware and platform specific
+#   4. Components
 # =============================================================================
 
 
 # ─── 1. Kubernetes ───────────────────────────────────────────────────────────
 
-kubernetes_cluster_name: "cluster.local"
-kubernetes_kube_proxy_mode: "nftables"    # nftables | iptables | ipvs
 # existing_kubernetes: ""                 # your own cluster: its kubeconfig path (skips Kubespray)
 
 
 # ─── 2. Networking and proxy ─────────────────────────────────────────────────
 
-# kubernetes_service_cidr: "10.233.0.0/18"    # ClusterIP range
-# kubernetes_cluster_cidr: "10.233.64.0/18"   # pod range
-# (rack-scale: set both in rack-profile.yaml, network.pod_cidr / service_cidr)
-# metallb_ip_range: ""                        # LoadBalancer IP range (a-b); auto-detected when unset
-
-# Behind a corporate proxy: no_proxy must list both CIDRs above (rack-scale: the profile's) and the node subnets (ip route).
+# Behind a corporate proxy: no_proxy must list the pod and Service CIDRs (rack-scale: the profile's network.pod_cidr / service_cidr) and the node subnets (ip route).
 # http_proxy: "http://your-proxy:8080"
 # https_proxy: "http://your-proxy:8080"
 # no_proxy: "localhost,127.0.0.1,.svc,.cluster.local,.monitoring,10.233.0.0/18,10.233.64.0/18,<node-subnet>"
@@ -44,7 +34,6 @@ base_domain_name: "inteltoolkits.ai"      # all URLs: grafana.<domain>, keycloak
 
 routing_mode: "subdomain"                 # subdomain: a host per service | path: <domain>/<service>
 # Path mode puts the apps on one browser origin; Langfuse and the vLLM-SR dashboard keep subdomains.
-# gateway_landing_path: "/grafana/"       # path mode: where the bare domain goes (default: Headlamp when on)
 
 gateway_tls_mode: "selfsigned"            # selfsigned | custom
 # selfsigned: import env/<name>/logs/toolkit-manager-ca.crt into your browser or OS to drop the warnings.
@@ -52,21 +41,13 @@ gateway_tls_mode: "selfsigned"            # selfsigned | custom
 # gateway_tls_key_file: "/path/to/key.pem"     # custom only
 # gateway_tls_ca_file: "/path/to/ca.pem"       # custom only, optional: private CA, stored as ca.crt
 
-gateway_request_timeout: "600s"           # Envoy's 15s default is too short for LLM responses
-
 
 # ─── 4. Components ───────────────────────────────────────────────────────────
 # Keycloak and the gateway always install; these switch the rest on or off.
 
-istio_enabled: true                       # Istio ambient mesh: mTLS between services
-observability_enabled: true               # Grafana, Prometheus, Loki, Tempo
-# observability_prometheus_retention: "30d"
-# observability_prometheus_storage_size: "50Gi"
-metrics_server_enabled: true              # kubectl top, Headlamp CPU/memory; skipped if the cluster has one
-headlamp_enabled: true                    # Kubernetes web UI, Keycloak sign-in; skipped on OpenShift, and on BYO until set up (docs/deploy/headlamp.md)
 keda_enabled: false                       # event-driven autoscaling (Custom Metrics Autoscaler on OpenShift)
 velero_enabled: false                     # backup and restore; needs CSI-snapshot storage
-kata_containers_enabled: false            # microVM runtime for the Agent Sandbox (agent-toolkit)
+kata_containers_enabled: false            # Kata Containers microVM runtime for sandboxed pods
 kata_runtime: "kata-fc"                   # kata-fc | kata-qemu | both
 # Inference layer: true deploys the catalog models marked autodeploy: true in env/<name>/models.yaml.
 # Commented: an active line here overrides config.inference.yaml. Docs: https://github.com/intel/inference-toolkit/blob/main/docs/configuration/catalog.md#auto-deploy-on-install
@@ -76,62 +57,25 @@ kata_runtime: "kata-fc"                   # kata-fc | kata-qemu | both
 # ─── 5. Storage ──────────────────────────────────────────────────────────────
 
 storage_backend: local-path               # local-path (single node) | nfs | ceph | netapp-trident | custom
-# ceph and netapp-trident (NetApp ONTAP hardware) take the settings in section 8.
+# ceph takes the settings in section 7; netapp-trident: docs/deployment/netapp-ontap.md.
 # custom: your own CSI driver, whose class must be the cluster's default StorageClass.
 # storage_custom_storageclass: ""         # custom only, required
 # storage_custom_rwx: true                # custom only; false: RWO-only class (single node only)
 
-object_store_backend: "seaweedfs"         # S3 store for Loki, Tempo and Langfuse: seaweedfs | external
-seaweedfs_volume_storage_size: "10Gi"
 
-
-# ─── 6. Sign-in ──────────────────────────────────────────────────────────────
-# Keycloak signs people in. LiteLLM and Langfuse are set in config.inference.yaml.
-# Keycloak and Grafana admin passwords are generated and kept in Secrets: docs/configuration/configuration.md.
-
-# API auth: jwt (default) | litellm_vkey (the Agent Toolkit's default). Uncomment only to
-# force one for every layer: an active value here overrides the layer configs.
-# auth_type: "jwt"
-# keycloak_platform_bootstrap_admin_mfa: true    # platform-admin enrols OTP at first login
-# headlamp_byo_apiserver_trusted: true           # your own cluster's API server trusts the platform realm
-
-
-# ─── 7. Advanced (most installs keep these) ──────────────────────────────────
+# ─── 6. Advanced (most installs keep these) ──────────────────────────────────
 
 node_topology_enabled: true               # platform pods on control-plane nodes, inference on workers (soft)
 enforce_pss: true                         # Pod Security labels on every namespace the installer creates
 kubernetes_cpu_policy: "nri-balloons"     # keep: model-manager and inference need NRI CPU pinning
 kubernetes_accelerator: "cpu"             # cpu: the kubelet CPU/NUMA tuning for Xeon
 rack_scale_enabled: false                 # rack-scale fabric; needs env/<name>/rack-profile.yaml
-envoy_gateway_upgrade: true               # Envoy Gateway 1.10.0 with ListenerSets; false: 1.7.5. Never downgrades
 
 
-# ─── 8. Hardware and platform specific ───────────────────────────────────────
+# ─── 7. Hardware and platform specific ───────────────────────────────────────
 
 # Ceph (storage_backend: ceph): raw OSD devices per node; the nodes listed run the Ceph daemons.
 # rook_ceph_devices:
 #   node-1: [/dev/nvme1n1]
 #   node-2: [/dev/nvme1n1]
 # rook_ceph_teardown_wipe_devices: false          # true: teardown wipes them; else blkdiscard -f first
-
-# NetApp ONTAP (storage_backend: netapp-trident): see docs/deployment/netapp-ontap.md.
-# ontap_management_lif: "10.0.0.100"      # cluster/SVM management LIF, TCP 443
-# ontap_data_lif: "10.0.0.101"            # NFS data LIF, TCP 2049 + 111
-# ontap_svm: "svm_ai"                     # SVM that owns the LIFs above
-# ontap_username: "vsadmin"               # ONTAP user with http/ontapi application access
-# ontap_password: ""                      # goes into a Kubernetes Secret; keep this file mode 0600
-# ontap_driver: "ontap-nas"               # ontap-nas | ontap-nas-economy | ontap-nas-flexgroup
-# ontap_teardown_delete_pvcs: false       # true: teardown deletes Trident PVCs first (volumes are Retain)
-# ontap_preflight_online: true            # false: validate config and nodes only, never contact the array
-# ontap_s3_data_lif: "10.0.0.102"         # object-store data LIF (not the NFS one)
-# ontap_s3_port: 443                      # ONTAP S3 port; unset: 443 assumed and not probed
-# ontap_s3_tls: true                      # false: plain HTTP to the S3 port
-# ontap_s3_ca_cert_file: ""               # PEM on the installer host that signed the S3 certificate
-# gateway_s3_subdomain: "s3"              # S3 API host: <subdomain>.<base_domain_name>
-
-# OpenShift (detected; set cluster_distribution: openshift | kubernetes to skip detection).
-# openshift_prereq_check: true                 # false skips the operator check (not recommended)
-# openshift_prereq_strict: false               # true: an operator newer than tested fails too
-# openshift_prereq_storage_probe: true         # false: no probe PVC when StorageClasses are unreadable
-# openshift_prereq_probe_namespace: "ai-solutions-preflight"
-# openshift_prereq_probe_timeout: 30           # seconds

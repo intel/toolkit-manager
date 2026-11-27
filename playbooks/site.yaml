@@ -21,6 +21,8 @@
     helm_timeout: "600s"
     helm_wait: true
     helm_retries: 3
+    # Not in global_config.yaml any more; play vars beat the roles' own istio_enabled fallbacks.
+    istio_enabled: true
   environment:
     http_proxy: "{{ http_proxy | default('') }}"
     https_proxy: "{{ https_proxy | default('') }}"
