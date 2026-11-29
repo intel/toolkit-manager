@@ -17,7 +17,7 @@
 # =============================================================================
 
 # ── Backend selector (set in global_config.yaml) ──────────────────────────────
-object_store_backend: "seaweedfs"   # seaweedfs | rustfs | external
+object_store_backend: "seaweedfs"   # seaweedfs | external
 
 # ── Endpoint (set by the active backend role) ─────────────────────────────────
 object_store_endpoint: ""           # e.g. http://telemetry-seaweedfs-s3.monitoring.svc.cluster.local:8333
