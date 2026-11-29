@@ -132,12 +132,12 @@ It has seven sections:
 | 1. Kubernetes | `existing_kubernetes` (your own cluster) |
 | 2. Networking and proxy | `http_proxy` / `https_proxy` / `no_proxy` |
 | 3. Domain and access | `base_domain_name`, `routing_mode`, TLS (`gateway_tls_mode`, custom certificate files) |
-| 4. Components | `keda_enabled`, `velero_enabled`, `kata_containers_enabled`, `kata_runtime` |
+| 4. Components | `istio_enabled`, `keda_enabled`, `velero_enabled`, `kata_containers_enabled`, `kata_runtime` |
 | 5. Storage | `storage_backend` and its `custom` settings |
 | 6. Advanced | `node_topology_enabled`, `enforce_pss`, CPU policy, `kubernetes_accelerator`, `rack_scale_enabled` |
 | 7. Hardware and platform specific | Ceph devices |
 
-Keycloak, the gateway, Istio, observability, metrics-server and Headlamp install by default; section 4 switches the optional rest on. LiteLLM and
+Keycloak, the gateway, observability, metrics-server and Headlamp install by default; section 4 switches Istio and the optional rest. LiteLLM and
 Langfuse are set in `config.inference.yaml`, not here.
 
 ### Field summary
@@ -154,6 +154,7 @@ is left as it is (or commented out).
 | `gateway_tls_mode` | How TLS certs are provisioned: `selfsigned` (default, an auto-generated CA) or `custom` (bring your own) — see [TLS](#tls) |
 | `gateway_tls_cert_file`, `gateway_tls_key_file` | `custom` only: your certificate and key |
 | `gateway_tls_ca_file` | `custom` only, optional: the private CA that signed your certificate |
+| `istio_enabled` | Istio ambient service mesh: encrypted (mTLS) traffic between services. Default `true` |
 | `keda_enabled` | KEDA event-driven autoscaling (on OpenShift: the Custom Metrics Autoscaler). Default `false` |
 | `velero_enabled` | Whether the backup mechanism (Velero) is deployed. Default `false`; needs snapshot-capable storage (`nfs` or `ceph`) |
 | `kata_containers_enabled`, `kata_runtime` | Kata Containers microVM runtime for sandboxed pods. Default `false`; runtime `kata-fc` (Firecracker, default), `kata-qemu` or `both` — see [Kata Containers](#kata-containers) |
@@ -181,7 +182,6 @@ Add a line to `env/<name>/global_config.yaml` to change one.
 | `seaweedfs_volume_storage_size` | Size of the SeaweedFS data volume. Default `10Gi`; fixed after the first install |
 | `envoy_gateway_upgrade` | `true` (default): install Envoy Gateway 1.10.0 instead of 1.7.5 (and upgrade an older one in place); the inference layer then installs KServe 0.21. `false`: 1.7.5. Never downgrades |
 | `metallb_ip_range` | Range of IPs (`a-b`) MetalLB hands out to load balancers. Leave unset to have one detected |
-| `istio_enabled` | Istio ambient service mesh: encrypted (mTLS) traffic between services. Default `true` |
 | `observability_enabled` | Whether the full monitoring stack (Prometheus/Grafana/Loki/Tempo) is deployed. Default `true` |
 | `observability_prometheus_retention`, `observability_prometheus_storage_size` | How long Prometheus keeps metrics (default `30d`) and its disk size (default `50Gi`) |
 | `metrics_server_enabled` | Node and pod CPU/memory figures (`kubectl top`, Headlamp). Default `true`; skipped if the cluster already has one |

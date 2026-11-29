@@ -45,6 +45,7 @@ gateway_tls_mode: "selfsigned"            # selfsigned | custom
 # ─── 4. Components ───────────────────────────────────────────────────────────
 # Keycloak and the gateway always install; these switch the rest on or off.
 
+istio_enabled: true                       # Istio ambient mesh: mTLS between services
 keda_enabled: false                       # event-driven autoscaling (Custom Metrics Autoscaler on OpenShift)
 velero_enabled: false                     # backup and restore; needs CSI-snapshot storage
 kata_containers_enabled: false            # Kata Containers microVM runtime for sandboxed pods
