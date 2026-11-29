@@ -103,7 +103,7 @@ kubernetes_kubeconfig: "{{ env_dir | default(playbook_dir + '/../env/local') }}/
 kubernetes_context: ""
 # Unique name for this cluster's kubeconfig entries (cluster, user, context).
 # If empty, defaults to hostname
-kubernetes_cluster_name: "inference-cluster"
+kubernetes_cluster_name: "cluster.local"
 
 # --- Kubespray Inventory ---
 # The installer passes kubespray_custom_inventory pointing at the env's inventory.
