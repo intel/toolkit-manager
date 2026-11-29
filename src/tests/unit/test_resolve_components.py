@@ -198,7 +198,9 @@ def test_preflight_resolves_headlamp_through_the_role():
     assert task["ansible.builtin.include_role"]["tasks_from"] == "resolve.yaml"
 
 
-def test_defaults_turn_on_envoy_gateway_upgrade():
-    defaults = _yaml("configs/defaults/global_config.yaml")
+def test_envoy_gateway_upgrade_defaults_on():
     assert _yaml("roles/envoy_gateway/defaults/main.yaml")["envoy_gateway_upgrade"] is True
-    assert "llm_services_deploy_models" not in defaults
+
+
+def test_template_leaves_llm_services_deploy_models_to_the_layer():
+    assert "llm_services_deploy_models" not in _yaml("configs/defaults/global_config.yaml")
