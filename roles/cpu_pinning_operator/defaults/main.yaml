@@ -32,5 +32,10 @@ cpu_pinning_operator_namespaces: ["llm-inference"]
 nri_deployment_profile: "siblings"
 nri_reserved_cpu_list: ""
 
+# Intel® Priority Core Turbo: the plugin applies the operator's CPU classes (GPU pods'
+# cores high priority, CPU model balloons low) through SST-CP. Runs the plugin
+# privileged with the host's /dev; a no-op on nodes without /dev/isst_interface.
+cpu_pinning_operator_pct_enabled: true
+
 # Any other chart value (deploy/cpu-pinning-operator/values.yaml), merged last.
 cpu_pinning_operator_extra_values: {}

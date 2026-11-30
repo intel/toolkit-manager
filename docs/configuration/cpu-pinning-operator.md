@@ -62,6 +62,7 @@ The operator keeps each node's reservation between 4 CPUs and 25% of its physica
 | `cpu_pinning_operator_version` | `v1.0.0` | Release tag of the chart and image |
 | `cpu_pinning_operator_containers` | `["main", "kserve-container"]` | Container names to pin (globs allowed) |
 | `cpu_pinning_operator_namespaces` | `["llm-inference"]` | Namespaces the webhook watches |
+| `cpu_pinning_operator_pct_enabled` | `true` | Intel® Priority Core Turbo, see below |
 | `cpu_pinning_operator_extra_values` | `{}` | Any other [chart value](https://github.com/intel/cpu-pinning-operator/blob/main/deploy/cpu-pinning-operator/values.yaml), merged last |
 
 For example, to refuse a model pod that does not fit instead of only warning about it:
@@ -72,6 +73,19 @@ cpu_pinning_operator_extra_values:
     capacityCheck:
       mode: enforce
 ```
+
+## Intel® Priority Core Turbo
+
+On by default. The operator gives every policy two CPU classes, applied through Intel® Speed Select Technology – Core Power (SST-CP):
+
+- `gpu-hp` (high priority) for GPU pods' cores (`balloon-device`)
+- `cpu-lp` (low priority) for CPU model balloons
+
+The reserved pool gets no class. PCT takes effect only on Xeon® processors that support it, with SST enabled in the BIOS and the kernel's `isst_if` driver providing `/dev/isst_interface`. Elsewhere the plugin logs `pct: SST not supported on this host; ignoring PCT fields in cpuClasses` and pins as usual.
+
+To apply the classes, the balloons plugin runs **privileged** with the host's `/dev` mounted (the `allowPCT` chart value). On OpenShift it then gets the `privileged` SCC. Turn it off with `cpu_pinning_operator_pct_enabled: false`, which returns the plugin to a hostPath-only, unprivileged pod.
+
+On a node with SST, CPU model balloons are low priority, so on a CPU-only inference node they can run at a lower turbo frequency than platform pods. Measure tokens per second with PCT on and off before relying on it for CPU inference.
 
 ## Limitations
 

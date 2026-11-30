@@ -99,6 +99,7 @@
                                    'namespaces': cpu_pinning_operator_namespaces},
           'balloonsClusterConfig': {'balloon': _cpo_balloon},
           'grafanaDashboard': {'enabled': _cpo_observability},
+          'nri-resource-policy-balloons': {'allowPCT': cpu_pinning_operator_pct_enabled | bool},
           'metrics': {'readers': _cpu_pinning_operator_metrics_readers if _cpo_observability else []}}
          | combine(_cpu_pinning_operator_platform_values, cpu_pinning_operator_extra_values, recursive=true) }}
   register: _cpo_helm
