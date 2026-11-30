@@ -6,18 +6,18 @@ name: istio
 description: Istio stack chart yaml
 type: application
 version: 1.2.0
-appVersion: "1.27.3"
+appVersion: "1.27.9"
 
 dependencies:
   - name: base
-    version: "1.27.3"
+    version: "1.27.9"
     repository: "https://istio-release.storage.googleapis.com/charts"
   - name: istiod
-    version: "1.27.3"
+    version: "1.27.9"
     repository: "https://istio-release.storage.googleapis.com/charts"
   - name: cni
-    version: "1.27.3"
+    version: "1.27.9"
     repository: "https://istio-release.storage.googleapis.com/charts"
   - name: ztunnel
-    version: "1.27.3"
+    version: "1.27.9"
     repository: "https://istio-release.storage.googleapis.com/charts"
