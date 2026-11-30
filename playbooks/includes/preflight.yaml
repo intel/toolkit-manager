@@ -279,11 +279,14 @@
 # cpuManagerPolicy=none, kubelet-static needs it =static).
 #
 #   nri-balloons    (default) NRI balloons resource policy — NUMA-aware pinning
+#   cpu-pinning-operator  the same plugin, run by intel/cpu-pinning-operator;
+#                   its webhook pins the model pods it matches
 #   kubelet-static  kubelet static CPU manager — Guaranteed-QoS exclusive CPUs
 #   best-effort     no pinning, standard CFS scheduler
 #
 # The derived facts are consumed by:
-#   - configs/components.yaml       → gates the nri_cpu_balloons role
+#   - configs/components.yaml       → gates the nri_cpu_balloons and
+#                                    cpu_pinning_operator roles
 #   - roles/kubernetes             → kubespray_extra_auto.yml (kubelet flags,
 #                                    reservedSystemCPUs) + reserved-CPU calc
 #   - the inference stack          → MM_CPU_POLICY for model-manager
@@ -291,18 +294,19 @@
 - name: "Preflight - CPU policy: validate value"
   ansible.builtin.assert:
     that:
-      - kubernetes_cpu_policy | default('nri-balloons') in ['nri-balloons', 'kubelet-static', 'best-effort']
+      - kubernetes_cpu_policy | default('nri-balloons') in ['nri-balloons', 'cpu-pinning-operator', 'kubelet-static', 'best-effort']
     fail_msg: >-
       Invalid kubernetes_cpu_policy='{{ kubernetes_cpu_policy | default('') }}'.
-      Must be one of: nri-balloons (default), kubelet-static, best-effort.
+      Must be one of: nri-balloons (default), cpu-pinning-operator, kubelet-static, best-effort.
     quiet: true
 
-# GPU clusters do no CPU pinning at all — the device plugin and GPU scheduler
-# own placement. Downgrade to best-effort rather than half-configuring kubelet.
+# GPU clusters do no CPU pinning — the device plugin and GPU scheduler own
+# placement — except cpu-pinning-operator, which pins GPU pods too. Downgrade to
+# best-effort rather than half-configuring kubelet.
 - name: "Preflight - CPU policy: force best-effort on non-CPU accelerators"
   when:
     - (kubernetes_accelerator | default('cpu')) != 'cpu'
-    - (kubernetes_cpu_policy | default('nri-balloons')) != 'best-effort'
+    - (kubernetes_cpu_policy | default('nri-balloons')) not in ['best-effort', 'cpu-pinning-operator']
   block:
     - name: "Preflight - CPU policy: warn that accelerator overrides pinning"
       ansible.builtin.debug:
@@ -315,13 +319,14 @@
       ansible.builtin.set_fact:
         kubernetes_cpu_policy: "best-effort"
 
-- name: "Preflight - CPU policy: derive settings for nri-balloons"
+# cpu-pinning-operator runs the same balloons plugin, which needs cpuManagerPolicy=none.
+- name: "Preflight - CPU policy: derive settings for nri-balloons / cpu-pinning-operator"
   ansible.builtin.set_fact:
-    nri_cpu_balloons_enabled: true
+    nri_cpu_balloons_enabled: "{{ (kubernetes_cpu_policy | default('nri-balloons')) == 'nri-balloons' }}"
     kubelet_cpu_manager_policy: "none"
     kubelet_topology_manager_policy: "none"
     kubelet_cpu_manager_policy_options: {}
-  when: (kubernetes_cpu_policy | default('nri-balloons')) == 'nri-balloons'
+  when: (kubernetes_cpu_policy | default('nri-balloons')) in ['nri-balloons', 'cpu-pinning-operator']
 
 # kubelet-static: NRI must stay off (its balloon cpusets would fight the
 # kubelet CPU manager for the same cores). The kubelet_* values fall back to the

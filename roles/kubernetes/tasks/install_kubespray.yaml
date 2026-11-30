@@ -107,5 +107,5 @@
            | map(attribute='item') | zip(_kubelet_reserved_per_node.results | default([])
            | map(attribute='stdout') | map('trim')) | map('join', '=') | join('  ') }}
         {%- else %}
-        n/a (managed by {{ 'nri_cpu_balloons' if (kubernetes_cpu_policy | default('nri-balloons')) == 'nri-balloons' else kubernetes_accelerator ~ ' scheduler' }})
+        n/a (managed by {{ {'nri-balloons': 'nri_cpu_balloons', 'cpu-pinning-operator': 'cpu_pinning_operator'}.get(kubernetes_cpu_policy | default('nri-balloons'), kubernetes_accelerator ~ ' scheduler') }})
         {%- endif %}
