@@ -436,6 +436,8 @@
         wait: "{{ helm_wait }}"
         timeout: "{{ helm_timeout }}"
         values:
+          # Chart config minus the opencensus receiver, which Tempo 2.9.5 rejects.
+          config: "{{ _obs_tempo_config }}"
           tempo:
             tag: "{{ observability_tempo_image_tag }}"
             reportingEnabled: false

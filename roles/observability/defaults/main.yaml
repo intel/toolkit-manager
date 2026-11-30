@@ -28,6 +28,53 @@ observability_kube_prometheus_stack_version: "85.3.3"
 observability_loki_version: "6.55.0"
 # Tempo 1.24.4 → Tempo app 2.9.0
 observability_tempo_version: "1.24.4"
+# The chart (1.24.4) default config with opencensus omitted from the receivers; keep in step on chart bumps.
+_obs_tempo_config: !unsafe |
+  memberlist:
+    cluster_label: "{{ .Release.Name }}.{{ .Release.Namespace }}"
+  multitenancy_enabled: {{ .Values.tempo.multitenancyEnabled }}
+  usage_report:
+    reporting_enabled: {{ .Values.tempo.reportingEnabled }}
+  compactor:
+    compaction:
+      block_retention: {{ .Values.tempo.retention }}
+  distributor:
+    receivers:
+      {{- toYaml (omit .Values.tempo.receivers "opencensus") | nindent 8 }}
+  ingester:
+    {{- toYaml .Values.tempo.ingester | nindent 6 }}
+  server:
+    {{- toYaml .Values.tempo.server | nindent 6 }}
+  storage:
+    {{- toYaml .Values.tempo.storage | nindent 6 }}
+  querier:
+    {{- toYaml .Values.tempo.querier | nindent 6 }}
+  query_frontend:
+    {{- toYaml .Values.tempo.queryFrontend | nindent 6 }}
+  overrides:
+    {{- toYaml .Values.tempo.overrides | nindent 6 }}
+    {{- if .Values.tempo.metricsGenerator.enabled }}
+  metrics_generator:
+    {{- if .Values.tempo.metricsGenerator.processor }}
+    processor:
+      {{- toYaml .Values.tempo.metricsGenerator.processor | nindent 8 }}
+    {{- end }}
+    {{- if .Values.tempo.metricsGenerator.registry }}
+    registry:
+      {{- toYaml .Values.tempo.metricsGenerator.registry | nindent 8 }}
+    {{- end }}
+    storage:
+      path: {{ .Values.tempo.metricsGenerator.storage.path | quote }}
+      {{- if .Values.tempo.metricsGenerator.storage.remote_write }}
+      remote_write:
+        {{- toYaml .Values.tempo.metricsGenerator.storage.remote_write | nindent 10 }}
+      {{- else }}
+      remote_write:
+        - url: {{ .Values.tempo.metricsGenerator.remoteWriteUrl }}
+      {{- end }}
+    traces_storage:
+      path: {{ .Values.tempo.metricsGenerator.traces_storage.path | quote }}
+    {{- end }}
 # OpenTelemetry Collector 0.153.0 → otelcol app 0.151.0
 observability_otel_collector_version: "0.153.0"
 # Prometheus Adapter 4.11.0
