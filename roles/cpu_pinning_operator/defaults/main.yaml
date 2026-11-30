@@ -1,0 +1,33 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# =============================================================================
+# CPU Pinning Operator (https://github.com/intel/cpu-pinning-operator)
+# =============================================================================
+# Selected with kubernetes_cpu_policy: cpu-pinning-operator. The operator probes
+# each node's NUMA topology, writes the per-node BalloonsPolicy CRs and, through
+# an admission webhook, annotates the model pods it matches, so model-manager
+# deploys them without any balloon annotation of its own. The chart bundles the
+# NRI balloons plugin, so it replaces the nri_cpu_balloons role, never runs next to it.
+
+# No chart repository is published: the chart is installed from a checkout of this tag.
+cpu_pinning_operator_repo: "https://github.com/intel/cpu-pinning-operator"
+cpu_pinning_operator_version: "v1.0.0"
+cpu_pinning_operator_src_dir: "{{ playbook_dir }}/../.cpu-pinning-operator"
+
+cpu_pinning_operator_namespace: "cpu-pinning-operator-system"
+cpu_pinning_operator_release: "cpu-pinning-operator"
+
+# What to pin: model-manager's serving containers. `main` is the vLLM container of an
+# LLMInferenceService, `kserve-container` the OVMS predictor of an InferenceService.
+# The span (NUMA nodes) is read off --tensor-parallel-size, as nri-balloons does.
+cpu_pinning_operator_containers: ["main", "kserve-container"]
+cpu_pinning_operator_namespaces: ["llm-inference"]
+
+# reserved (default): hyperthread siblings of pinned cores form the reserved pool that
+# every other pod runs on, the same split as nri-balloons' `siblings` profile.
+# exclude: siblings stay idle and the reserved pool is a fixed 12 CPUs (upstream default).
+cpu_pinning_operator_ht_sibling_policy: "reserved"
+
+# Any other chart value (deploy/cpu-pinning-operator/values.yaml), merged last.
+cpu_pinning_operator_extra_values: {}

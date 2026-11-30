@@ -358,11 +358,12 @@ from it.
 | Value | What it does | When to use |
 |---|---|---|
 | `nri-balloons` (default) | Installs the NRI balloons plugin: NUMA-aware pinning with hyperthread isolation. Pods keep normal (Burstable) QoS | Recommended — best performance on multi-socket Xeon nodes |
+| `cpu-pinning-operator` | Installs the [CPU Pinning Operator](cpu-pinning-operator.md): the same NRI balloons plugin, with an admission webhook that pins model pods and a Grafana per-core map | Pinning kept in step with the nodes by an operator, with dashboards |
 | `kubelet-static` | Configures the kubelet's static CPU manager (`full-pcpus-only`). Pods become Guaranteed QoS. No NRI plugin | Clusters that cannot run NRI |
 | `best-effort` | No pinning: the scheduler places threads | Development, or small clusters |
 
 Any other value stops preflight. Pinning only applies with `kubernetes_accelerator: cpu`. See
-[NRI CPU Balloons](nri-cpu-balloons.md) for per-node balloon sizing.
+[NRI CPU Balloons](nri-cpu-balloons.md) for per-node balloon sizing, or [CPU Pinning Operator](cpu-pinning-operator.md).
 
 ---
 

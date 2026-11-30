@@ -12,7 +12,7 @@ Two terms used throughout:
 - **Balloon**: a named set of CPU cores. A container placed in a balloon runs only on those cores.
 
 > [!NOTE]
-> `kubernetes_cpu_policy: nri-balloons` is the default on CPU clusters (`kubernetes_accelerator: cpu`). With `kubelet-static` or `best-effort`, or on a GPU cluster, the components below are not deployed and models are scheduled without balloon pinning.
+> `kubernetes_cpu_policy: nri-balloons` is the default on CPU clusters (`kubernetes_accelerator: cpu`). With `cpu-pinning-operator` ([its own guide](cpu-pinning-operator.md)), `kubelet-static` or `best-effort`, or on a GPU cluster, the components below are not deployed and models are scheduled without balloon pinning.
 
 ---
 

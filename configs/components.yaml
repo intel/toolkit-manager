@@ -231,6 +231,16 @@ components:
     # keycloak: Grafana sign-in (observability_grafana_sso).
     depends_on: [cert_manager, metallb, seaweedfs, keycloak]
 
+  # kubernetes_cpu_policy: cpu-pinning-operator, the alternative to nri_cpu_balloons
+  # (its chart bundles the same balloons plugin). Platform, like nri_cpu_balloons: its
+  # webhook pins model pods, so `teardown inference` keeps it. After observability so
+  # the chart finds the ServiceMonitor CRD. teardown: role, for helm uninstall's hooks.
+  - name: cpu_pinning_operator
+    layer: platform
+    teardown: role
+    enabled: "{{ (kubernetes_cpu_policy | default('nri-balloons')) == 'cpu-pinning-operator' and (kubernetes_accelerator | default('cpu')) == 'cpu' }}"
+    depends_on: [cert_manager, observability]
+
   # Event-driven autoscaling (external.metrics.k8s.io); triggers query the platform
   # Prometheus. On OpenShift it uses the Custom Metrics Autoscaler, which preflight checks.
   - name: keda

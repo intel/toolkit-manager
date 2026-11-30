@@ -54,6 +54,7 @@ Includes the infrastructure-layer storage namespaces (`csi-driver-nfs`, `rook-ce
 | `intel-gpu-plugin` | `privileged` | `privileged` | `privileged` | — | `intel_gpu_plugin` | `intel_gpu_plugin_enabled: true` and a node has an Intel GPU |
 | `headlamp` | `restricted` | `restricted` | `restricted` | `ambient` | `headlamp` | `headlamp_enabled: true` |
 | `keda` | `restricted` | `restricted` | `restricted` | `ambient` | `keda` | `keda_enabled: true` |
+| `cpu-pinning-operator-system` | `privileged` | `privileged` | `privileged` | — | `cpu_pinning_operator` | `kubernetes_cpu_policy: cpu-pinning-operator` |
 | `velero` | `baseline` | `baseline` | `baseline` | `ambient` | `velero` | `velero_enabled: true` |
 | `csi-driver-nfs` | `privileged` | `privileged` | `privileged` | — | `nfs_storage` | `storage_backend: nfs` |
 | `rook-ceph` | `privileged` | `privileged` | `privileged` | — | `rook_ceph_storage` | `storage_backend: ceph` |

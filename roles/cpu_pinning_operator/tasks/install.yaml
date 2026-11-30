@@ -1,0 +1,100 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# =============================================================================
+# CPU Pinning Operator — Install (chart from a checkout of the release tag)
+# =============================================================================
+
+# Two balloons plugins on one node fight over the same cpusets.
+- name: "cpu_pinning_operator | Look for the nri_cpu_balloons plugin"
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: DaemonSet
+    name: nri-resource-policy-balloons
+    namespace: kube-system
+  register: _cpo_nri_ds
+
+- name: "cpu_pinning_operator | Assert nri_cpu_balloons is not installed"
+  ansible.builtin.assert:
+    that: _cpo_nri_ds.resources | length == 0
+    fail_msg: >-
+      The nri_cpu_balloons plugin still runs in kube-system. Undeploy the models, set
+      kubernetes_cpu_policy back to nri-balloons and run
+      `./toolkit_manager.sh teardown nri_cpu_balloons`, then set it to cpu-pinning-operator again.
+    quiet: true
+
+# Not in the mesh: the API server calls the webhook directly. Privileged: the
+# bundled balloons plugin mounts hostPath.
+- name: "cpu_pinning_operator | Namespace"
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ cpu_pinning_operator_namespace }}"
+        labels: >-
+          {{ {'pod-security.kubernetes.io/enforce': 'privileged',
+              'pod-security.kubernetes.io/audit': 'privileged',
+              'pod-security.kubernetes.io/warn': 'privileged'}
+             if enforce_pss | default(false) | bool else {} }}
+
+- name: "cpu_pinning_operator | Check out the chart at {{ cpu_pinning_operator_version }}"
+  ansible.builtin.git:
+    repo: "{{ cpu_pinning_operator_repo }}"
+    dest: "{{ cpu_pinning_operator_src_dir }}"
+    version: "{{ cpu_pinning_operator_version }}"
+    depth: 1
+    force: true
+  register: _cpo_git
+  until: _cpo_git is succeeded
+  retries: "{{ helm_retries }}"
+  delay: 15
+
+# ponytail: Helm installs crds/ but never upgrades them; a release that changes
+# its CRDs needs them applied from the new checkout before the upgrade.
+- name: "cpu_pinning_operator | Install via Helm"
+  vars:
+    _cpo_chart: "{{ cpu_pinning_operator_src_dir }}/deploy/cpu-pinning-operator"
+    _cpo_observability: "{{ observability_enabled | default(true) | bool }}"
+  kubernetes.core.helm:
+    name: "{{ cpu_pinning_operator_release }}"
+    chart_ref: "{{ _cpo_chart }}"
+    release_namespace: "{{ cpu_pinning_operator_namespace }}"
+    create_namespace: false
+    wait: "{{ helm_wait }}"
+    timeout: "{{ helm_timeout }}"
+    values_files: "{{ _cpu_pinning_operator_values_files | map('regex_replace', '^', _cpo_chart ~ '/') | list }}"
+    values: >-
+      {{ {'affinity': _platform_affinity | default({}),
+          'balloonPinningPolicy': {'match': {'byContainerName': cpu_pinning_operator_containers},
+                                   'namespaces': cpu_pinning_operator_namespaces},
+          'balloonsClusterConfig': {'balloon': {'htSiblingPolicy': cpu_pinning_operator_ht_sibling_policy}},
+          'grafanaDashboard': {'enabled': _cpo_observability},
+          'metrics': {'readers': _cpu_pinning_operator_metrics_readers if _cpo_observability else []}}
+         | combine(cpu_pinning_operator_extra_values, recursive=true) }}
+  register: _cpo_helm
+  until: _cpo_helm is succeeded
+  retries: "{{ helm_retries }}"
+  delay: 15
+
+# Until then the webhook admits model pods unpinned (or denies them).
+- name: "cpu_pinning_operator | Wait until a node is provisioned"
+  kubernetes.core.k8s_info:
+    api_version: cpu-pinning-operator.intel.com/v1alpha1
+    kind: BalloonsClusterConfig
+    name: cluster
+  register: _cpo_bcc
+  until: >-
+    _cpo_bcc.resources | length > 0
+    and (_cpo_bcc.resources[0].status.conditions | default([])
+         | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True') | list | length > 0)
+  retries: 60
+  delay: 10
+
+- name: "cpu_pinning_operator | Install complete"
+  ansible.builtin.debug:
+    msg: >-
+      CPU Pinning Operator {{ cpu_pinning_operator_version }} in {{ cpu_pinning_operator_namespace }}:
+      pins containers {{ cpu_pinning_operator_containers | join(', ') }} in
+      {{ cpu_pinning_operator_namespaces | join(', ') }}.
