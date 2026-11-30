@@ -32,6 +32,11 @@ observability_tempo_version: "1.24.4"
 observability_otel_collector_version: "0.153.0"
 # Prometheus Adapter 4.11.0
 observability_prometheus_adapter_version: "4.11.0"
+# Image tags newer than the charts' defaults: same release lines, CVE fixes.
+observability_grafana_image_tag: "13.0.14"
+observability_sidecar_image_tag: "2.14.3"         # k8s-sidecar for Grafana and Loki
+observability_loki_image_tag: "3.6.23"            # Loki and its canary
+observability_tempo_image_tag: "2.9.5"
 
 # ── Grafana ───────────────────────────────────────────────────────────────────
 observability_grafana_admin_user: "admin"
@@ -150,7 +155,7 @@ observability_openshift_grafana_name: "grafana-platform"
 observability_openshift_grafana_storage_size: "5Gi"
 # Loads the grafana_dashboard="1" ConfigMaps from every namespace, as the Grafana
 # of kube-prometheus-stack does on K8s, and OpenShift's own Kubernetes dashboards.
-observability_openshift_sidecar_image: "quay.io/kiwigrid/k8s-sidecar:2.7.3"
+observability_openshift_sidecar_image: "quay.io/kiwigrid/k8s-sidecar:{{ observability_sidecar_image_tag }}"
 # The operator instances, in install order; teardown deletes them in reverse.
 # ready: the object whose condition shows the instance is up, if not the instance.
 observability_openshift_instances:
