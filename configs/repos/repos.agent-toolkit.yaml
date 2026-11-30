@@ -22,3 +22,11 @@ repos:
     deployment_subdir: ""
     config_dir: ""
     default_flavour: ""
+
+  # AgentSysPerf, used unmodified: agent-toolkit's asp_* roles set it up from ext/agentsysperf
+  # when agentsysperf_enabled is true.
+  - layer: "agentsysperf"
+    url: "https://github.com/intel/agentsysperf"
+    dest: "agentsysperf"
+    rev: "main"
+    source_only: true

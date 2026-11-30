@@ -591,7 +591,8 @@ manifest_rows() {
     [[ -n "${1:-}" && -f "$1" ]] || return 0   # layer with no manifest → no repos
     yq -r '.repos[] | [(.layer // ""), (.url // ""), (.dest // ""), (.rev // "main"),
                        (.deployment_subdir // ""), (.config_dir // ""),
-                       (.default_flavour // ""), (.model_catalog // "")] | join("|")' \
+                       (.default_flavour // ""), (.model_catalog // ""),
+                       (.source_only // false)] | join("|")' \
         "$1" 2>/dev/null
 }
 
@@ -817,9 +818,13 @@ ensure_repos() {
     local layer_name url dest rev subdir _cfgdir _flav _catalog repo roles_dir
     if [[ "$mode" == "--clone" ]]; then
         local mf; mf=$(require_layer "$target")
-        while IFS='|' read -r layer_name url dest rev subdir _cfgdir _flav _catalog; do
+        while IFS='|' read -r layer_name url dest rev subdir _cfgdir _flav _catalog source_only; do
             [[ -z "$url" || -z "$dest" ]] && continue
             repo="${EXT_DIR}/${dest}"
+            if [[ "$source_only" == "true" ]]; then
+                [[ -d "${repo}/.git" ]] || clone_repo "$url" "$repo" "$rev" "$dest"
+                continue
+            fi
             roles_dir="${repo}${subdir:+/$subdir}/roles"
             [[ -d "$roles_dir" ]] || clone_repo "$url" "$repo" "$rev" "$dest"
             [[ -d "$roles_dir" ]] \
@@ -1090,9 +1095,17 @@ _init_check_flavour() {
 # ($sol_new), so a re-init preserves fields it cannot recompute.
 _init_seed_layer() {
     local row="$1" name="$2" layer="$3" flavour="$4" upgrade="$5" sol="$6" sol_new="$7"
-    local layer_name url dest rev subdir config_dir default_flavour catalog
-    IFS='|' read -r layer_name url dest rev subdir config_dir default_flavour catalog <<< "$row"
+    local layer_name url dest rev subdir config_dir default_flavour catalog source_only
+    IFS='|' read -r layer_name url dest rev subdir config_dir default_flavour catalog source_only <<< "$row"
     [[ -z "$layer_name" || -z "$dest" ]] && return 0
+
+    # Source for another layer's roles: pinned and re-pinned like any repo, nothing seeded.
+    if [[ "$source_only" == "true" ]]; then
+        SL_NAME="$layer_name" SL_CONFIG="" SL_SEEDED_FROM="" SL_REPO="$dest" SL_URL="$url" \
+        SL_REV="$rev" SL_MC="" SL_BY="$layer" _solutions_upsert "$sol_new"
+        _init_warn_cross_env "$name" "$layer_name" "$dest" "$rev"
+        return 0
+    fi
 
     local repo_dir="${EXT_DIR}/${dest}${subdir:+/$subdir}"
     local target="${ENV_DIR}/config.${layer_name}.yaml"

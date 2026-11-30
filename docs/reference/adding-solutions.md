@@ -83,6 +83,7 @@ repos:
 | `config_dir` | no (`""`) | Relative to `deployment_subdir`; holds one subdir per flavour. Empty → seed from `config.yaml` directly. |
 | `default_flavour` | no (`""`) | Flavour used when `--flavour` is omitted. |
 | `model_catalog` | no | Path **from the repo root** (not from `deployment_subdir`) to a `models.yaml` seeded into the env. |
+| `source_only` | no (`false`) | `true`: clone and pin the repo only. It has no `roles/` or `config.yaml` of its own; another layer's roles use it from `ext/<dest>`. No `config.<layer>.yaml` is seeded. |
 
 **A manifest is self-contained.** List every repo the layer needs, including its
 dependencies, each pinned separately. That keeps versions correlated per layer: a layer is
