@@ -30,9 +30,10 @@ kubectl -n monitoring get secret grafana-admin-credentials -o jsonpath='{.data.p
 
 To choose it yourself, see [Admin passwords](configuration.md#admin-passwords).
 
-### Sign in with Keycloak
+### Sign in with Toolkit Manager
 
-1. Click **Sign in with Keycloak** on the login form.
+1. Click **Sign in with Toolkit Manager** on the login form (set the label with
+   `observability_grafana_sso_name`).
 2. Sign in with a `platform` realm account. The first one is `platform-admin`;
    its temporary password, which you must change at first login, is in a Secret:
 
@@ -77,7 +78,7 @@ Then open `http://localhost:3000/`.
 `./toolkit_manager.sh validate observability --env <name>` checks that:
 
 - `/login` shows the login form through the gateway, without a redirect;
-- **Sign in with Keycloak** starts at the `platform` realm;
+- **Sign in with Toolkit Manager** starts at the `platform` realm;
 - Grafana's own pod reaches Keycloak with its client credentials. When this
   fails, the button ends in "Login failed: Failed to get token from provider".
   The check names the cause: rejected credentials, or no route to Keycloak

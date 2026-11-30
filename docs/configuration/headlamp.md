@@ -45,7 +45,7 @@ To add it to a platform installed without it:
    session.
 
 Grafana is the exception to step 1: it opens on its own login form, with the
-local admin and **Sign in with Keycloak**. See
+local admin and **Sign in with Toolkit Manager**. See
 [Observability](observability.md#sign-in).
 
 The first administrator is `platform-admin` (group `platform-admins`). Its

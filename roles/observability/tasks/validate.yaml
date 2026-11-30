@@ -221,7 +221,7 @@
           {%- endfor -%}
           {{ names }}
 
-# The login form's "Sign in with Keycloak" button starts at /login/generic_oauth.
+# The login form's "Sign in with Toolkit Manager" button starts at /login/generic_oauth.
 - name: "observability | Grafana signs people in through Keycloak"
   ansible.builtin.include_role:
     name: keycloak
