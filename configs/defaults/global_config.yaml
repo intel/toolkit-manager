@@ -48,8 +48,6 @@ gateway_tls_mode: "selfsigned"            # selfsigned | custom
 istio_enabled: true                       # Istio ambient mesh: mTLS between services
 keda_enabled: false                       # event-driven autoscaling (Custom Metrics Autoscaler on OpenShift)
 velero_enabled: false                     # backup and restore; needs CSI-snapshot storage
-kata_containers_enabled: false            # Kata Containers microVM runtime for sandboxed pods
-kata_runtime: "kata-fc"                   # kata-fc | kata-qemu | both
 # Inference layer: true deploys the catalog models marked autodeploy: true in env/<name>/models.yaml.
 # Commented: an active line here overrides config.inference.yaml. Docs: https://github.com/intel/inference-toolkit/blob/main/docs/configuration/catalog.md#auto-deploy-on-install
 # llm_services_deploy_models: false

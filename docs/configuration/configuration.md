@@ -132,7 +132,7 @@ It has seven sections:
 | 1. Kubernetes | `existing_kubernetes` (your own cluster) |
 | 2. Networking and proxy | `http_proxy` / `https_proxy` / `no_proxy` |
 | 3. Domain and access | `base_domain_name`, `routing_mode`, TLS (`gateway_tls_mode`, custom certificate files) |
-| 4. Components | `istio_enabled`, `keda_enabled`, `velero_enabled`, `kata_containers_enabled`, `kata_runtime` |
+| 4. Components | `istio_enabled`, `keda_enabled`, `velero_enabled` |
 | 5. Storage | `storage_backend` and its `custom` settings |
 | 6. Advanced | `node_topology_enabled`, `enforce_pss`, CPU policy, `kubernetes_accelerator`, `rack_scale_enabled` |
 | 7. Hardware and platform specific | Ceph devices |
@@ -157,7 +157,6 @@ is left as it is (or commented out).
 | `istio_enabled` | Istio ambient service mesh: encrypted (mTLS) traffic between services. Default `true` |
 | `keda_enabled` | KEDA event-driven autoscaling (on OpenShift: the Custom Metrics Autoscaler). Default `false` |
 | `velero_enabled` | Whether the backup mechanism (Velero) is deployed. Default `false`; needs snapshot-capable storage (`nfs` or `ceph`) |
-| `kata_containers_enabled`, `kata_runtime` | Kata Containers microVM runtime for sandboxed pods. Default `false`; runtime `kata-fc` (Firecracker, default), `kata-qemu` or `both` — see [Kata Containers](#kata-containers) |
 | `storage_backend` | Where persistent data lives: `local-path` (default), `nfs`, `ceph`, `netapp-trident` or `custom`. Must be shared storage for multi-node — see [Storage](#storage) |
 | `storage_custom_storageclass`, `storage_custom_rwx` | `custom` only: the StorageClass to use (required), and `false` for a class several nodes cannot share (default `true`) |
 | `node_topology_enabled` | Prefer control-plane nodes for platform pods and worker nodes for models (a preference, not a rule). Default `true` — see [Node Topology](node-topology.md) |
@@ -526,7 +525,7 @@ this setting is the only way to name your cluster. See
 
 Opt-in microVM runtime for the Agent Sandbox of the Intel® Agent Toolkit: each sandbox runs as a
 small virtual machine with its own kernel, instead of a pod sharing the host's kernel. Set the two
-Kata switches in `env/<name>/global_config.yaml`, where `init` puts them (a value there wins over
+Kata switches in `env/<name>/global_config.yaml` (not in the template; add them. A value there wins over
 `config.agent-toolkit.yaml`).
 
 | Setting | Default | What it does |
