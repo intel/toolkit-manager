@@ -24,6 +24,7 @@
   },
   "Redis Stack": {
     "dependencies": ["redis/redis-stack-server", "redis/redis-stack-server"],
+    "blocked": "Redis chart metadata baseline is invalid; Redis upgrades require a reviewed fix before enabling.",
     "requiredValidation": ["Verify image digest and bundled modules", "Helm lint/render vendored chart", "Test authenticated PING, denied unauthenticated access, RediSearch vector query, persistence/restart, backup/restore and rollback"]
   },
   "LiteLLM": {

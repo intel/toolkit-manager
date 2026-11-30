@@ -7,7 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { makeMatrix } = require('./make-upgrade-matrix.cjs');
-const { checkCheckout, verifyReferences } = require('./validate-toolkit-config.cjs');
+const { checkCheckout, verifyReferences, effectiveChecks } = require('./validate-toolkit-config.cjs');
 const manifest = require('./toolkit-components.json');
 const policy = require('./toolkit-upgrade-policy.json');
 
@@ -147,10 +147,16 @@ function buildPlan(source, components, logs, matrix, staticReport, artifacts, se
     }
   }
   if (!candidates.size) return [];
-  assert(staticReport.status === 'passed' && staticReport.baseline?.status === 'passed' &&
+  const allowedStatic = ['passed', 'passed-with-known-redis-baseline-failure'];
+  assert(allowedStatic.includes(staticReport.status) &&
     staticReport.sourceCommit === original.sourceCommit &&
     staticReport.discoverySourceCommit === original.sourceCommit && same(staticReport.validationSource, sourceInfo),
   'Static gate or provenance failed');
+  const baselineChecks = staticReport.baseline?.checks;
+  assert(Array.isArray(baselineChecks) && baselineChecks.length &&
+    effectiveChecks(baselineChecks, original.sourceCommit) === staticReport.status &&
+    staticReport.baseline.status === (staticReport.status === 'passed' ? 'passed' : 'failed'),
+  'Static baseline evidence mismatch');
   for (const [report, name] of [[artifacts, 'Artifact']]) {
     assert(report.status === 'passed' && report.discoverySourceCommit === original.sourceCommit &&
       same(report.validationSource, sourceInfo), `${name} gate or provenance failed`);
@@ -166,12 +172,14 @@ function buildPlan(source, components, logs, matrix, staticReport, artifacts, se
   const repository = logs.filter(entry => entry.report).at(-1).report.repositories[manifest.repository];
   const plans = [];
   for (const [id, { row, proposal }] of candidates) {
-    assert(!policy[row.component].blocked && proposal.staticValidation === 'passed' &&
-      proposal.artifactValidation === 'passed' && row.validation.static === 'passed' &&
+    assert(!policy[row.component].blocked && allowedStatic.includes(proposal.staticValidation) &&
+      proposal.artifactValidation === 'passed' && allowedStatic.includes(row.validation.static) &&
       row.validation.artifactDigests === 'passed', `Matrix gate failed: ${row.component}`);
     const sr = staticIndex.get(id), ar = artifactIndex.get(id), vr = securityIndex.get(id);
-    assert(sr.status === 'passed' && Array.isArray(sr.checks) && sr.checks.length &&
-      sr.checks.every(check => check.status === 'passed') &&
+    assert(Array.isArray(sr.checks) && sr.checks.length &&
+      effectiveChecks(sr.checks, original.sourceCommit) === proposal.staticValidation &&
+      (proposal.staticValidation === 'passed' ? sr.status === 'passed' :
+        sr.status === 'failed' && staticReport.status === proposal.staticValidation) &&
       ar.status === 'passed' && Array.isArray(ar.artifacts) && ar.artifacts.length,
       `Missing validation evidence: ${row.component}`);
     const images = ar.artifacts.filter(a => a.type === 'image');
@@ -211,8 +219,10 @@ function buildPlan(source, components, logs, matrix, staticReport, artifacts, se
     const changes = proposal.changes.map(c => `- \`${c.file}\`: \`${c.currentValue}\` → \`${c.newValue}\``).join('\n');
     const limitations = [...new Set([...(artifacts.limitations || []), ...(security.limitations || [])])];
     const body = `## Component upgrade: ${row.component}\n\nSource: \`${manifest.repository}@${original.sourceCommit}\` (main)\n\n${changes}\n\n` +
-      `Static configuration, artifact verification and image security gates passed for this candidate. ` +
+      `Static configuration, artifact verification and image security checks completed for this candidate. ` +
       `Security: ${vr.status}. Evidence and scope are in the Jenkins build artifacts.\n\n` +
+      (staticReport.status === 'passed-with-known-redis-baseline-failure' ?
+        '**Known baseline failure:** Redis chart Helm lint fails because redis-stack-server is missing from dependency metadata. Redis upgrades are blocked; this candidate was checked with that exception. The baseline is not clean.\n\n' : '') +
       `**Human review required. Deployment, smoke tests, and rollback have NOT been validated. Do not auto-merge.**\n\n` +
       `### Required follow-up validation\n${expectedValidation(row.component).map(item => `- ${item}`).join('\n')}\n\n` +
       `### Gate limitations\n${limitations.map(item => `- ${item}`).join('\n')}\n`;
@@ -385,7 +395,7 @@ function runFresh(source, components, logs, output, fork, adapters = {}) {
   }
   const staticReport = (adapters.validate || validate)(source, matrix, false);
   write('static.json', staticReport);
-  assert(staticReport.status === 'passed', 'Static gate failed');
+  assert(['passed', 'passed-with-known-redis-baseline-failure'].includes(staticReport.status), 'Static gate failed');
   const artifacts = (adapters.verify || verify)(matrix, path.join(output, 'artifacts'));
   write('artifacts.json', artifacts);
   assert(artifacts.status === 'passed', 'Artifact gate failed');

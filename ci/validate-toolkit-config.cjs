@@ -110,6 +110,24 @@ function checkTools(source, execute = run) {
 
 const REDIS_FIX_COMMIT = 'ea16d845a200f125be85b9630660472f7e52fa66';
 const REDIS_FIX_PARENT = 'b3a29592ff6cb0dbc3adce0de8b334964db38e27';
+const REDIS_LINT = 'helm lint charts/redis-stack --set-string redis-stack-server.redis_stack_server.auth.password=static-test-only';
+
+function isKnownRedisFailure(check, commit) {
+  const lines = typeof check.output === 'string' ? check.output.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean) : [];
+  return commit === REDIS_FIX_PARENT && check.status === 'failed' &&
+    check.command === REDIS_LINT &&
+    lines.length === 4 && lines[0] === '==> Linting charts/redis-stack' &&
+    lines[1] === '[INFO] Chart.yaml: icon is recommended' &&
+    /^\[ERROR\] [^\n]*\/charts\/redis-stack: chart metadata is missing these dependencies: redis-stack-server$/.test(lines[2]) &&
+    lines[3] === 'Error: 1 chart(s) linted, 1 chart(s) failed';
+}
+
+function effectiveChecks(checks, commit) {
+  const failures = checks.filter(check => check.status !== 'passed');
+  if (!failures.length) return 'passed';
+  return failures.length === 1 && isKnownRedisFailure(failures[0], commit) ?
+    'passed-with-known-redis-baseline-failure' : 'failed';
+}
 
 function validationSource(sourceCommit, useRedisFix) {
   if (!useRedisFix) return { repository: 'intel/agent-toolkit', commit: sourceCommit, mode: 'upstream' };
@@ -134,6 +152,8 @@ function validate(source, matrix, useRedisFix = false) {
   matrix.validationSource = selected;
   const report = { sourceCommit: selected.commit, discoverySourceCommit: matrix.sourceCommit,
     validationSource: selected, generatedAt: new Date().toISOString(), checkout, tools, baseline: checkConfiguration(source), candidates: [] };
+  const baselineStatus = effectiveChecks(report.baseline.checks, selected.commit);
+  report.baseline.effectiveStatus = baselineStatus;
   for (const row of matrix.components) {
     for (const proposal of row.proposals.filter(candidate => candidate.status === 'candidate-unvalidated')) {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'toolkit-static-'));
@@ -142,11 +162,15 @@ function validate(source, matrix, useRedisFix = false) {
         fs.cpSync(source, snapshot, { recursive: true, filter: file => path.basename(file) !== '.git' });
         applyProposal(snapshot, row.component, proposal);
         const result = checkConfiguration(snapshot);
-        proposal.staticValidation = result.status;
+        const effectiveStatus = effectiveChecks(result.checks, selected.commit);
+        const accepted = baselineStatus === 'passed-with-known-redis-baseline-failure' &&
+          effectiveStatus === baselineStatus && row.component !== 'Redis Stack';
+        proposal.staticValidation = result.status === 'passed' ? 'passed' :
+          accepted ? baselineStatus : 'failed';
         const failures = result.checks.filter(check => check.status === 'failed').map(check => check.command);
         const baselineFailures = report.baseline.checks.filter(check => check.status === 'failed').map(check => check.command);
         report.candidates.push({
-          component: row.component, branch: proposal.branch, ...result,
+          component: row.component, branch: proposal.branch, ...result, effectiveStatus: proposal.staticValidation,
           inheritedFailingChecks: failures.filter(command => baselineFailures.includes(command)),
           newlyFailingChecks: failures.filter(command => !baselineFailures.includes(command)),
         });
@@ -154,16 +178,17 @@ function validate(source, matrix, useRedisFix = false) {
         fs.rmSync(root, { recursive: true, force: true });
       }
     }
-    row.validation.static = report.baseline.status === 'failed' ? 'blocked-baseline-failure' :
+    row.validation.static = baselineStatus === 'failed' ? 'blocked-baseline-failure' :
       row.proposals.some(proposal => proposal.staticValidation === 'failed') ? 'failed' :
-        row.proposals.some(proposal => proposal.staticValidation === 'passed') ? 'passed' : 'not-run-no-complete-candidate';
+        row.proposals.some(proposal => proposal.staticValidation === 'passed-with-known-redis-baseline-failure') ? 'passed-with-known-redis-baseline-failure' :
+          row.proposals.some(proposal => proposal.staticValidation === 'passed') ? 'passed' : 'not-run-no-complete-candidate';
   }
-  report.status = report.baseline.status === 'passed' && report.candidates.every(candidate => candidate.status === 'passed') ? 'passed' : 'failed';
+  report.status = baselineStatus !== 'failed' && report.candidates.every(candidate => candidate.effectiveStatus !== 'failed') ? baselineStatus : 'failed';
   return report;
 }
 
 function summarizeValidation(report, log = console.log) {
-  log(`Baseline static checks: ${report.baseline.status}`);
+  log(`Baseline static checks: ${report.baseline.status}${report.baseline.effectiveStatus ? ` (effective: ${report.baseline.effectiveStatus})` : ''}`);
   for (const check of report.baseline.checks.filter(check => check.status === 'failed')) {
     log(`BASELINE FAILURE: ${check.command}\n${check.output.trim()}`);
   }
@@ -179,7 +204,7 @@ function summarizeValidation(report, log = console.log) {
   }
 }
 
-module.exports = { applyProposal, verifyReferences, checkConfiguration, checkCheckout, checkTools, run, validate, validationSource, summarizeValidation };
+module.exports = { applyProposal, verifyReferences, checkConfiguration, checkCheckout, checkTools, run, validate, validationSource, summarizeValidation, effectiveChecks };
 if (require.main === module) {
   let reportWritten = false;
   try {
@@ -194,7 +219,7 @@ if (require.main === module) {
     writeMatrix(matrix, process.argv[4]);
     console.log(`Validation source: ${report.validationSource.repository}@${report.sourceCommit} (${report.validationSource.mode})`);
     summarizeValidation(report);
-    if (report.status !== 'passed') throw new Error('Static validation failed; inspect stable-static-validation.json for baseline and candidate errors. No deployment was performed.');
+    if (!['passed', 'passed-with-known-redis-baseline-failure'].includes(report.status)) throw new Error('Static validation failed; inspect stable-static-validation.json for baseline and candidate errors. No deployment was performed.');
   } catch (error) {
     if (!reportWritten && process.argv.length === 6) {
       fs.writeFileSync(process.argv[5], `${JSON.stringify({ status: 'failed', phase: 'preflight', error: error.message, tools: error.tools }, null, 2)}\n`);

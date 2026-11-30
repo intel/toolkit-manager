@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { makeMatrix, writeMatrix } = require('./make-upgrade-matrix.cjs');
-const { applyProposal, checkConfiguration, checkCheckout, checkTools, run, validationSource, summarizeValidation } = require('./validate-toolkit-config.cjs');
+const { applyProposal, checkConfiguration, checkCheckout, checkTools, run, validationSource, summarizeValidation, effectiveChecks } = require('./validate-toolkit-config.cjs');
 const manifest = require('./toolkit-components.json');
 const policy = require('./toolkit-upgrade-policy.json');
 
@@ -74,6 +74,19 @@ function test() {
   assert.equal(validationSource(parent, true).commit, 'ea16d845a200f125be85b9630660472f7e52fa66');
   assert.equal(validationSource(parent, true).mode, 'unmerged-redis-fix');
   assert.throws(() => validationSource('a'.repeat(40), true), /upstream changed/);
+  const known = checkConfiguration('/unused', (command, args) => ({
+    command: [command, ...args].join(' '), status: 'passed', output: '',
+  })).checks.find(check => check.command.startsWith('helm lint charts/redis-stack'));
+  known.status = 'failed';
+  known.output = '==> Linting charts/redis-stack\n[INFO] Chart.yaml: icon is recommended\n' +
+    '[ERROR] /tmp/test/charts/redis-stack: chart metadata is missing these dependencies: redis-stack-server\n' +
+    'Error: 1 chart(s) linted, 1 chart(s) failed\n';
+  assert.equal(effectiveChecks([known], parent), 'passed-with-known-redis-baseline-failure');
+  assert.equal(effectiveChecks([known], 'a'.repeat(40)), 'failed');
+  assert.equal(effectiveChecks([{ ...known, output: known.output + 'Unexpected error\n' }], parent), 'failed');
+  assert.equal(effectiveChecks([known, { status: 'failed' }], parent), 'failed');
+  assert.equal(effectiveChecks([{ ...known, output: 'some different error' }], parent), 'failed');
+  assert(policy['Redis Stack'].blocked);
   const summaries = [];
   summarizeValidation({
     baseline: { status: 'failed', checks: [{ status: 'failed', command: 'helm lint redis', output: 'missing dependency metadata\n' }] },

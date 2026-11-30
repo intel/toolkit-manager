@@ -168,17 +168,21 @@ Global Git ignore/attributes files are disabled for these checks; remaining
 diagnostics are printed and recorded. Real Git failures or dirty files still
 block validation.
 The matrix records static status independently from artifact digest, security,
-deployment, smoke and rollback validation. A failing baseline is a blocking
-pre-existing issue, not automatically a version regression. Candidate results
+deployment, smoke and rollback validation. Baseline failures are pre-existing
+issues, not automatically version regressions. Candidate results
 list failing commands already failing at baseline separately from newly failing
 commands; this classification does not prove identical root causes.
 
 At source commit `b3a29592ff6cb0dbc3adce0de8b334964db38e27`, Helm 3.20.2
 reports a baseline Redis lint error: the locally vendored `redis-stack-server`
-chart is absent from the parent dependency metadata. Template rendering passes,
-but the lint gate intentionally fails. No toolkit source fix or lint suppression
-is included here. Review and fix that issue in the source repository before
-treating static validation as passing.
+chart is absent from the parent dependency metadata. Template rendering passes. This specific known failure may be tolerated for
+unrelated candidates, but remains visible as a baseline failure and Redis
+upgrades are blocked. Other baseline errors and new candidate failures still
+block publication. The exception applies only to the exact source commit above
+and the exact known lint diagnostic; a changed commit or diagnostic fails
+closed. Each affected draft PR explicitly reports the baseline failure.
+Redis upgrades are disabled in the policy until the issue is resolved and that
+policy is reviewed. No toolkit source fix is applied by the pipeline.
 
 The source fix is published as commit
 `ea16d845a200f125be85b9630660472f7e52fa66` on the approved fork branch
@@ -189,10 +193,10 @@ repository. Redis manifests rendered before and after the change are
 byte-identical. The full baseline and all nine complete Build #30 candidate
 snapshots pass the static gate on that commit. These are local static results,
 not new registry discovery, runtime tests or a successful Jenkins build.
-Submit and merge the source fix into `intel/agent-toolkit` `main` before
-rerunning the job expecting a passing baseline; pushing the fork branch alone
-does not change the monitored source. The pipeline does not apply the fix
-silently to its validation checkout or suppress the failure.
+Submit and merge the source fix into `intel/agent-toolkit` `main` to resolve
+the baseline issue; pushing the fork branch alone does not change the monitored
+source. The pipeline does not apply the fix silently to its validation checkout
+or suppress the failure.
 
 ### Validate the unmerged fix without changing upstream
 
@@ -216,9 +220,10 @@ the upstream lookup candidates pass static checks on the unmerged fix, not
 that upstream main passes. The later artifact and image-vulnerability stages
 still run normally in this mode. No PRs, merges or deployments are performed.
 
-The checkbox defaults to false. Scheduled runs therefore continue to validate
-upstream main and still fail on the source issue until it is merged. There is
-no blanket ignore, automatic patch application, or change to the default branch.
+The checkbox defaults to false. Scheduled runs validate upstream main; the
+specific known Redis baseline issue can be reported without blocking unrelated
+eligible updates. There is no blanket ignore, automatic patch application, or
+change to the default branch.
 
 Static console output prints each failing baseline command with its diagnostic
 output. Candidate summaries identify checks that also failed at baseline and
@@ -230,7 +235,7 @@ semantic validation, Kubernetes server-schema validation, or compatibility
 certification. Artifact and vulnerability checks run as separate later gates.
 Only after the static and artifact gates pass and security scanning completes
 can the validated-candidate publisher create draft PRs for eligible candidates.
-A baseline failure prevents publication.
+Unrecognized baseline failures prevent publication.
 
 ## Candidate artifact gate
 

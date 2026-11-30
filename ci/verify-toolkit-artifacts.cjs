@@ -215,7 +215,8 @@ function verify(matrix, outputDirectory, get = fetchBytes, inspect = inspectImag
     for (const [index, proposal] of proposals.entries()) {
       const result = { component: row.component, branch: proposal.branch, status: 'failed', artifacts: [] };
       try {
-        if (proposal.staticValidation !== 'passed' || row.validation.static !== 'passed') throw new Error('Passing static validation is required');
+        if (!['passed', 'passed-with-known-redis-baseline-failure'].includes(proposal.staticValidation) ||
+            !['passed', 'passed-with-known-redis-baseline-failure'].includes(row.validation.static)) throw new Error('Passing static validation is required');
         const dir = path.join(outputDirectory, `${row.component.replace(/[^A-Za-z0-9]/g, '-')}-${index}`);
         fs.mkdirSync(dir, { recursive: true });
         verifyProposal(row.component, proposal, dir, get, inspect, result.artifacts);

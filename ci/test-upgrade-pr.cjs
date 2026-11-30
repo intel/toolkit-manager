@@ -91,7 +91,7 @@ function evidence(components, logs) {
   const id = { component: row.component, branch: proposal.branch, status: 'passed' };
   const image = `registry.example/image@sha256:${'a'.repeat(64)}`;
   const staticReport = { status: 'passed', sourceCommit: components.sourceCommit,
-    discoverySourceCommit: components.sourceCommit, validationSource: info, baseline: { status: 'passed' },
+    discoverySourceCommit: components.sourceCommit, validationSource: info, baseline: { status: 'passed', checks: [{ status: 'passed' }] },
     candidates: [{ ...id, checks: [{ status: 'passed' }] }] };
   const artifacts = { status: 'passed', discoverySourceCommit: components.sourceCommit, validationSource: info,
     results: [{ ...id, artifacts: [{ type: 'image', platform: 'linux/amd64', immutableReference: image }] }],
