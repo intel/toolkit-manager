@@ -151,13 +151,18 @@ function buildPlan(source, components, logs, matrix, staticReport, artifacts, se
     staticReport.sourceCommit === original.sourceCommit &&
     staticReport.discoverySourceCommit === original.sourceCommit && same(staticReport.validationSource, sourceInfo),
   'Static gate or provenance failed');
-  for (const [report, name] of [[artifacts, 'Artifact'], [security, 'Security']]) {
+  for (const [report, name] of [[artifacts, 'Artifact']]) {
     assert(report.status === 'passed' && report.discoverySourceCommit === original.sourceCommit &&
       same(report.validationSource, sourceInfo), `${name} gate or provenance failed`);
   }
+  assert(['passed', 'blocked-vulnerabilities'].includes(security.status) &&
+    security.discoverySourceCommit === original.sourceCommit &&
+    same(security.validationSource, sourceInfo), 'Security gate or provenance failed');
   const staticIndex = uniqueResults(staticReport.candidates, candidates, 'Static');
   const artifactIndex = uniqueResults(artifacts.results, candidates, 'Artifact');
   const securityIndex = uniqueResults(security.results, candidates, 'Security');
+  assert(security.status === (security.results.some(result => result.status === 'blocked-vulnerabilities') ?
+    'blocked-vulnerabilities' : 'passed'), 'Security summary does not match candidate results');
   const repository = logs.filter(entry => entry.report).at(-1).report.repositories[manifest.repository];
   const plans = [];
   for (const [id, { row, proposal }] of candidates) {
@@ -171,15 +176,23 @@ function buildPlan(source, components, logs, matrix, staticReport, artifacts, se
       `Missing validation evidence: ${row.component}`);
     const images = ar.artifacts.filter(a => a.type === 'image');
     assert(Array.isArray(vr.images) && vr.images.length === images.length &&
-      ['passed', 'not-applicable-no-container-images'].includes(vr.status) &&
+      ['passed', 'blocked-vulnerabilities', 'not-applicable-no-container-images'].includes(vr.status) &&
       proposal.securityValidation === vr.status &&
-      (images.length ? vr.status === 'passed' : vr.status === 'not-applicable-no-container-images'),
+      (images.length ? vr.status !== 'not-applicable-no-container-images' : vr.status === 'not-applicable-no-container-images'),
     `Security evidence mismatch: ${row.component}`);
     const imageRefs = images.map(a => a.immutableReference);
     assert(new Set(imageRefs).size === images.length && images.every(a =>
       a.platform === 'linux/amd64' && /^[A-Za-z0-9._:/-]+@sha256:[a-f0-9]{64}$/.test(a.immutableReference)) &&
-      vr.images.every(i => i.status === 'passed' && imageRefs.includes(i.reference) &&
-        Array.isArray(i.findings) && !i.findings.length), `Image scan evidence mismatch: ${row.component}`);
+      new Set(vr.images.map(i => i.reference)).size === images.length &&
+      vr.images.every(i => imageRefs.includes(i.reference) && Array.isArray(i.findings) &&
+        ((i.status === 'passed' && !i.findings.length) ||
+         (i.status === 'blocked-vulnerabilities' && i.findings.length > 0))) &&
+      (vr.status === 'blocked-vulnerabilities') === vr.images.some(i => i.status === 'blocked-vulnerabilities'),
+    `Image scan evidence mismatch: ${row.component}`);
+    if (vr.status === 'blocked-vulnerabilities') {
+      console.log(`Skipping ${row.component} (${proposal.branch}): blocking image vulnerabilities; inspect the security report.`);
+      continue;
+    }
     const branches = (repository.branches || []).filter(b => b.branchName === proposal.branch);
     assert(branches.length === 1 && Array.isArray(branches[0].upgrades) &&
       branches[0].upgrades.length === proposal.changes.length, `Renovate branch includes unrelated upgrades: ${row.component}`);
@@ -386,7 +399,7 @@ function runFresh(source, components, logs, output, fork, adapters = {}) {
   security.scanner = scannerVersion;
   write('security.json', security);
   writeMatrix(matrix, path.join(output, 'matrix'));
-  assert(security.status === 'passed', 'Security gate failed');
+  assert(['passed', 'blocked-vulnerabilities'].includes(security.status), 'Security gate failed');
   const plans = buildPlan(source, components, logs, matrix, staticReport, artifacts, security);
   return publish(plans, fork, adapters.request);
 }

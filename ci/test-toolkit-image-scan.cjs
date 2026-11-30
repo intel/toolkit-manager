@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
+const { spawnSync } = require('node:child_process');
 const { evaluate, scan, scannerEnvironment, executeScan } = require('./scan-toolkit-images.cjs');
 
 const reference = `registry.example/image@sha256:${'a'.repeat(64)}`;
@@ -40,7 +40,9 @@ const artifacts = {
     { component: 'yq installer utility', branch: 'test/yq', status: 'passed', artifacts: [{ type: 'binary-metadata' }] },
   ],
 };
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'toolkit-scan-test-'));
+const dir = fs.mkdtempSync(path.join(process.cwd(), '.toolkit-scan-test-'));
+const originalTmpdir = process.env.TMPDIR;
+process.env.TMPDIR = dir;
 try {
   const inherited = {
     HOME: '/proc/inaccessible-home', XDG_CACHE_HOME: '/proc/inaccessible-cache',
@@ -77,16 +79,108 @@ try {
     assert.equal(ref, reference);
     return raw;
   });
-  assert.equal(report.status, 'failed');
+  assert.equal(report.status, 'blocked-vulnerabilities');
   assert.equal(report.results[0].status, 'blocked-vulnerabilities');
   assert.equal(report.results[1].status, 'not-applicable-no-container-images');
   const failed = scan(structuredClone(matrix), artifacts, dir, () => { throw new Error('DB unavailable'); });
+  assert.equal(failed.status, 'failed');
   assert.equal(failed.results[0].status, 'failed');
   assert.equal(failed.results[0].images[0].error, 'DB unavailable');
   assert.equal(scan(structuredClone(matrix), artifacts, dir, () => ({ ...raw, Results: [] })).status, 'passed');
+  const secondReference = `registry.example/other@sha256:${'b'.repeat(64)}`;
+  const mixedMatrix = structuredClone(matrix);
+  mixedMatrix.components[1].proposals[0].branch = 'test/other';
+  const mixedArtifacts = structuredClone(artifacts);
+  mixedArtifacts.results[1] = {
+    component: 'yq installer utility', branch: 'test/other', status: 'passed',
+    artifacts: [{ type: 'image', immutableReference: secondReference, platform: 'linux/amd64' }],
+  };
+  const mixed = scan(structuredClone(mixedMatrix), mixedArtifacts, dir, ref =>
+    ref === reference ? raw : { ...raw, ArtifactName: ref, Results: [] });
+  assert.equal(mixed.status, 'blocked-vulnerabilities');
+  assert.deepEqual(mixed.results.map(result => result.status), ['blocked-vulnerabilities', 'passed']);
+  const allBlocked = scan(structuredClone(mixedMatrix), mixedArtifacts, dir, ref => ({ ...raw, ArtifactName: ref }));
+  assert.equal(allBlocked.status, 'blocked-vulnerabilities');
+  assert.deepEqual(allBlocked.results.map(result => result.status), ['blocked-vulnerabilities', 'blocked-vulnerabilities']);
+  const mixedFailure = scan(structuredClone(mixedMatrix), mixedArtifacts, dir, ref => {
+    if (ref === secondReference) throw new Error('DB unavailable');
+    return raw;
+  });
+  assert.equal(mixedFailure.status, 'failed');
+  assert.deepEqual(mixedFailure.results.map(result => result.status), ['blocked-vulnerabilities', 'failed']);
+  const missingEvidence = structuredClone(mixedArtifacts);
+  missingEvidence.results.pop();
+  assert.equal(scan(structuredClone(mixedMatrix), missingEvidence, dir, () => raw).status, 'failed');
+  const invalidScan = scan(structuredClone(mixedMatrix), mixedArtifacts, dir, ref =>
+    ref === reference ? raw : { ...raw, ArtifactName: ref, Results: undefined });
+  assert.equal(invalidScan.status, 'failed');
+  assert.match(invalidScan.results[1].images[0].error, /incomplete/);
+  const noImagesMatrix = structuredClone(matrix);
+  noImagesMatrix.components[0].proposals = [];
+  assert.equal(scan(noImagesMatrix, artifacts, dir, () => { throw new Error('must not scan'); }).status, 'passed');
+  const emptyMatrix = structuredClone(matrix);
+  emptyMatrix.components.forEach(row => { row.proposals = []; });
+  const empty = scan(emptyMatrix, artifacts, dir, () => { throw new Error('must not scan'); });
+  assert.equal(empty.status, 'failed');
+  assert.deepEqual(empty.results, []);
   assert.throws(() => scan(matrix, { ...artifacts, status: 'failed' }, dir), /Passing artifact/);
   assert.throws(() => scan(matrix, { ...artifacts, discoverySourceCommit: 'd'.repeat(40) }, dir), /provenance/);
+
+  const bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'trivy'), `#!${process.execPath}
+const fs = require('node:fs');
+if (process.argv[2] === '--version') {
+  console.log('Version: 0.76.0');
+} else if (process.env.FAKE_SCAN_FAILURE === '1') {
+  console.error('DB unavailable');
+  process.exitCode = 1;
+} else {
+  const reference = process.argv.at(-1);
+  const report = ${JSON.stringify(raw)};
+  report.ArtifactName = reference;
+  if (process.env.FAKE_SCAN_MIXED === '1' && reference === ${JSON.stringify(secondReference)}) report.Results = [];
+  fs.writeFileSync(process.argv[process.argv.indexOf('--output') + 1], JSON.stringify(report));
+}
+`, { mode: 0o755 });
+  const cliMatrix = structuredClone(mixedMatrix);
+  for (const row of cliMatrix.components) {
+    row.currentReferences = [];
+    row.requiredValidation = [];
+    row.proposals.forEach(proposal => { proposal.changes = []; });
+  }
+  const matrixFile = path.join(dir, 'matrix.json');
+  const artifactsFile = path.join(dir, 'artifacts.json');
+  const summaryFile = path.join(dir, 'summary.json');
+  fs.writeFileSync(matrixFile, JSON.stringify(cliMatrix));
+  fs.writeFileSync(artifactsFile, JSON.stringify(mixedArtifacts));
+  const runCli = (failure, mixed = '0') => spawnSync(process.execPath, [
+    path.join(__dirname, 'scan-toolkit-images.cjs'), matrixFile, artifactsFile,
+    path.join(dir, 'matrix-output'), summaryFile, path.join(dir, 'reports'),
+  ], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_SCAN_FAILURE: failure, FAKE_SCAN_MIXED: mixed } });
+  const blockedCli = runCli('0');
+  assert.equal(blockedCli.status, 0, blockedCli.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(summaryFile, 'utf8')).status, 'blocked-vulnerabilities');
+  assert.match(blockedCli.stdout, /Skipped: candidate blocked by image vulnerabilities/);
+  assert.match(blockedCli.stdout, /Image vulnerability scan status: blocked-vulnerabilities/);
+  const mixedCli = runCli('0', '1');
+  assert.equal(mixedCli.status, 0, mixedCli.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(summaryFile, 'utf8')).results.map(result => result.status),
+    ['blocked-vulnerabilities', 'passed']);
+  assert.equal((mixedCli.stdout.match(/Skipped: candidate blocked by image vulnerabilities/g) || []).length, 1);
+  const failedCli = runCli('1');
+  assert.equal(failedCli.status, 1);
+  assert.equal(JSON.parse(fs.readFileSync(summaryFile, 'utf8')).status, 'failed');
+  assert.match(failedCli.stdout, /DB unavailable/);
+  assert.match(failedCli.stderr, /Image vulnerability gate failed/);
+  fs.writeFileSync(matrixFile, JSON.stringify({ ...cliMatrix, components: cliMatrix.components.map(row => ({ ...row, proposals: [] })) }));
+  const emptyCli = runCli('0');
+  assert.equal(emptyCli.status, 1);
+  assert.equal(JSON.parse(fs.readFileSync(summaryFile, 'utf8')).status, 'failed');
+  assert.match(emptyCli.stderr, /Image vulnerability gate failed/);
 } finally {
+  if (originalTmpdir === undefined) delete process.env.TMPDIR;
+  else process.env.TMPDIR = originalTmpdir;
   fs.rmSync(dir, { recursive: true, force: true });
 }
-console.log('Image vulnerability severity, unfixed, identity, provenance, execution-error and non-container tests passed');
+console.log('Image vulnerability severity, provenance, aggregate status, skipped candidates and CLI tests passed');

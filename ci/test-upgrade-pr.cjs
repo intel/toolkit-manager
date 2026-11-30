@@ -187,6 +187,47 @@ function main() {
   const wrong = structuredClone(e.security);
   wrong.results[0].images[0].reference = 'other';
   assert.throws(() => buildPlan(source, components, logs, e.matrix, e.staticReport, e.artifacts, wrong), /Image scan evidence/);
+  const mixedLogs = structuredClone(logs);
+  const repository = mixedLogs[0].report.repositories[manifest.repository];
+  const yqFile = manifest.components.find(component => component.name === 'yq installer utility').refs[0].file;
+  const yqDep = repository.packageFiles.fixture.find(file =>
+    file.packageFile === yqFile && file.deps[0].packageName === 'mikefarah/yq').deps[0];
+  yqDep.datasource = 'github-releases';
+  yqDep.updates = [{ newValue: 'v4.45.0' }];
+  repository.branches.push({ branchName: 'renovate/yq', upgrades: [{
+    packageName: 'mikefarah/yq', packageFile: yqFile, currentValue: 'v4.44.1',
+    newValue: 'v4.45.0', datasource: 'github-releases',
+  }] });
+  const mixed = evidence(components, mixedLogs);
+  const yq = mixed.matrix.components.find(row => row.component === 'yq installer utility');
+  yq.validation.static = yq.validation.artifactDigests = 'passed';
+  yq.validation.security = 'not-applicable-no-container-images';
+  yq.proposals[0].staticValidation = yq.proposals[0].artifactValidation = 'passed';
+  yq.proposals[0].securityValidation = 'not-applicable-no-container-images';
+  const yqId = { component: yq.component, branch: yq.proposals[0].branch };
+  mixed.staticReport.candidates.push({ ...yqId, status: 'passed', checks: [{ status: 'passed' }] });
+  mixed.artifacts.results.push({ ...yqId, status: 'passed', artifacts: [{ type: 'binary-metadata' }] });
+  mixed.security.results.push({ ...yqId, status: 'not-applicable-no-container-images', images: [] });
+  mixed.security.status = 'blocked-vulnerabilities';
+  mixed.security.results[0].status = 'blocked-vulnerabilities';
+  mixed.security.results[0].images[0].status = 'blocked-vulnerabilities';
+  mixed.security.results[0].images[0].findings = [{ severity: 'HIGH' }];
+  mixed.matrix.components[0].proposals[0].securityValidation = 'blocked-vulnerabilities';
+  assert.deepEqual(buildPlan(source, components, mixedLogs, mixed.matrix, mixed.staticReport,
+    mixed.artifacts, mixed.security).map(item => item.component), ['yq installer utility']);
+  const failedScan = structuredClone(mixed.security);
+  failedScan.status = 'failed';
+  failedScan.results[0].status = 'failed';
+  assert.throws(() => buildPlan(source, components, mixedLogs, mixed.matrix, mixed.staticReport,
+    mixed.artifacts, failedScan), /Security gate/);
+  const missingScan = structuredClone(mixed.security);
+  missingScan.results.pop();
+  assert.throws(() => buildPlan(source, components, mixedLogs, mixed.matrix, mixed.staticReport,
+    mixed.artifacts, missingScan), /coverage mismatch/);
+  const falsePass = structuredClone(mixed.security);
+  falsePass.status = 'passed';
+  assert.throws(() => buildPlan(source, components, mixedLogs, mixed.matrix, mixed.staticReport,
+    mixed.artifacts, falsePass), /summary does not match/);
   const unmerged = structuredClone(e.matrix);
   unmerged.validationSource.mode = 'unmerged-redis-fix';
   assert.throws(() => buildPlan(source, components, logs, unmerged, e.staticReport, e.artifacts, e.security), /upstream/);

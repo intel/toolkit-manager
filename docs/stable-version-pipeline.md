@@ -7,7 +7,7 @@ access a deployment cluster.
 It runs weekly during the 02:00 UTC hour on Monday, within
 Renovate's weekly update window. It runs discovery, static, artifact and
 image-vulnerability gates without deployment. `CREATE_PRS` defaults to true:
-publication runs only after every gate passes and is limited to the exact
+publication runs only for candidates that pass the applicable gates and is limited to the exact
 validated candidates. The PRs are drafts, CODEOWNERS are requested for review,
 and deployment, smoke and rollback testing remain pending.
 
@@ -228,8 +228,9 @@ the archived JSON report.
 These are static syntax/render checks, not full Ansible lint, generated Compose
 semantic validation, Kubernetes server-schema validation, or compatibility
 certification. Artifact and vulnerability checks run as separate later gates.
-Only after all three gates pass can the validated-candidate publisher create
-draft PRs. A baseline failure prevents publication.
+Only after the static and artifact gates pass and security scanning completes
+can the validated-candidate publisher create draft PRs for eligible candidates.
+A baseline failure prevents publication.
 
 ## Candidate artifact gate
 
@@ -293,7 +294,9 @@ redirect paths or weaken the approved policy. Proxy and trusted CA settings
 are preserved. Progress bars are disabled to keep errors readable; findings
 and execution failures are still reported separately. Temporary scanner state
 is removed after the run, while per-image reports remain archived.
-Database/download/tool/time-limit errors fail the gate. Scanning large inference
+Database/download/tool/time-limit errors fail the gate. A completed scan with
+blocking findings skips only the affected candidates; other candidates with
+passing evidence may receive draft PRs. Scanning large inference
 images can take substantial ephemeral disk, memory and time; provision adequate
 Jenkins worker capacity. Do not interpret a timeout or missing DB as a clean image.
 
@@ -315,10 +318,8 @@ No exception workflow is implemented; policy changes require separate approval.
 
 A local smoke scan of the verified Sandbox controller digest with installed
 Trivy 0.76.0 confirmed the command/report integration and returned a blocking
-finding under this policy. The complete candidate set has **not** been scanned
-locally. A Jenkins security-stage failure with findings can therefore be a
-correct gate outcome, not a pipeline malfunction; inspect the reports before
-changing candidate versions. This gate intentionally runs before PR publication.
+finding under this policy. Inspect the reports before changing candidate
+versions. This gate intentionally runs before PR publication.
 
 ## Dedicated disposable-cluster setup (deployment disabled)
 
@@ -443,7 +444,9 @@ they are requirements, not implemented/passing runtime tests.
    requires curl and Node.js.
 6. To publish validated updates, explicitly confirm `CREATE_PRS=true` and
    `REPOSITORIES=intel/agent-toolkit`. The normal discovery, static,
-   artifact-digest and image-security stages must all pass first. The publisher
+   artifact-digest stages must pass and the image-security scan must complete.
+   Candidates with blocking vulnerabilities are skipped, while execution
+   errors stop publication. The publisher
    does not run Renovate in write mode: it rebuilds proposals from the current
    discovery report, checks every evidence report against the exact discovered
    commit, fetches that commit into a clean temporary checkout, and verifies

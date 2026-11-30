@@ -109,7 +109,9 @@ function scan(matrix, artifactReport, outputDirectory, scanner = executeScan) {
     generatedAt: new Date().toISOString(), discoverySourceCommit: matrix.sourceCommit,
     validationSource: matrix.validationSource,
     policy: { severities: ['HIGH', 'CRITICAL'], includeUnfixed: true, exceptions: [], platform: 'linux/amd64' },
-    status: results.length && results.every(result => ['passed', 'not-applicable-no-container-images'].includes(result.status)) ? 'passed' : 'failed',
+    status: !results.length || results.some(result =>
+      !['passed', 'not-applicable-no-container-images', 'blocked-vulnerabilities'].includes(result.status)) ? 'failed' :
+      results.some(result => result.status === 'blocked-vulnerabilities') ? 'blocked-vulnerabilities' : 'passed',
     results,
     limitations: ['Image vulnerability scanning only, not a security certification', 'No binary, Helm/IaC, secret, license, signature or runtime policy scanning', 'No deployment or PR authorization; non-container binaries are not scanned'],
   };
@@ -130,8 +132,10 @@ if (require.main === module) {
     for (const result of report.results) {
       console.log(`${result.component} (${result.branch}): ${result.status}${result.error ? `: ${result.error}` : ''}`);
       for (const image of result.images) console.log(`  ${image.reference}: ${image.status}; blocking findings: ${image.findings?.length ?? 'unknown'}${image.error ? `; ${image.error}` : ''}`);
+      if (result.status === 'blocked-vulnerabilities') console.log('  Skipped: candidate blocked by image vulnerabilities.');
     }
-    if (report.status !== 'passed') throw new Error('Image vulnerability gate failed. Inspect stable-security-summary.json and per-image reports; no deployment performed.');
+    console.log(`Image vulnerability scan status: ${report.status}`);
+    if (!['passed', 'blocked-vulnerabilities'].includes(report.status)) throw new Error('Image vulnerability gate failed. Inspect stable-security-summary.json and per-image reports; no deployment performed.');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
