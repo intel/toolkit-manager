@@ -518,7 +518,7 @@ Reuse what the platform runs instead of rebuilding it. The points that bite:
 - **Deploy a model you need** with `{{ playbook_dir }}/../model-manager deploy <model> --label
   <owner>`, setting `TKM_ENV: "{{ env_dir | basename }}"` (the wrapper otherwise prompts, and there
   is no tty). Skip it when the model is already served, and in teardown undeploy only what
-  carries your label. Example: `deployment/roles/app_inference_models` in enterprise-rag.
+  carries your label. Example: `deployment/roles/app_inference_models` in chatbot-toolkit.
 
 ---
 

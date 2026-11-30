@@ -37,8 +37,8 @@ infrastructure  →  platform  →  inference  →  erag / agent-toolkit (opt-in
 | `infrastructure` | `kubernetes`, `storage`; `kata_containers` (`kata_containers_enabled`); rack-scale only (`rack_scale_enabled`): `fabric_inventory`, `fabric_netplan`, `fabric_sysctl`, `fabric_bgp`, `fabric_validate` | `install` of any layer |
 | `platform` | `node_feature_discovery`, `nri_cpu_balloons`, `intel_gpu_plugin`, `cert_manager`, `istio`, `metallb`, `metrics_server`, `gateway` (alias `envoy_gateway`), `postgresql`, `keycloak`, `object_store`, `seaweedfs`, `observability`, `headlamp`; opt-in: `keda`, `velero`; rack-scale: `nvidia_gpu_operator`, `gpu_observability` | `install` of `platform` or any layer above |
 | `inference` | from inference-toolkit's `components.yaml`: `keycloak_config`, `envoy_ai_gateway`, `kserve`, `litellm`, `langfuse`, `llm_services`, `vllm_sr` (opt-in) | `install inference`, or a layer above it |
-| `erag` | from enterprise-rag's `components.yaml` (the `app_*` roles) | `install erag`, after `init erag` |
-| `agent-toolkit` | from enterprise-agent-toolkit's `components.yaml` | `install agent-toolkit`, after `init agent-toolkit` |
+| `erag` | from chatbot-toolkit's `components.yaml` (the `app_*` roles) | `install erag`, after `init erag` |
+| `agent-toolkit` | from agent-toolkit's `components.yaml` | `install agent-toolkit`, after `init agent-toolkit` |
 
 - **`install inference`** installs infrastructure + platform + inference (dependencies auto-pull)
 - **`install erag`** and **`install agent-toolkit`** must be explicitly targeted, after `init` of that layer
@@ -230,11 +230,11 @@ External repos are declared in per-layer manifests at `configs/repos/repos.<laye
 ```yaml
 repos:
   - layer: "inference"
-    url: "https://github.com/intel/enterprise-inference"   # redirects to intel/inference-toolkit
+    url: "https://github.com/intel/inference-toolkit"
     dest: "inference-toolkit"
     deployment_subdir: ""          # roles/, components.yaml, config.yaml at repo root
   - layer: "erag"
-    url: "https://github.com/intel/enterprise-rag"
+    url: "https://github.com/intel/chatbot-toolkit"
     dest: "chatbot-toolkit"
     deployment_subdir: "deployment" # Ansible tree lives under deployment/
 ```

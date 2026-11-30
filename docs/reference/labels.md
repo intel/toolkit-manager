@@ -80,7 +80,7 @@ The NRI CPU balloons and Kata Containers components install into `kube-system`, 
 
 ---
 
-## Intel® Chatbot Toolkit (`enterprise-rag`)
+## Intel® Chatbot Toolkit (`chatbot-toolkit`)
 
 These namespaces only exist once `install erag` has run; `install inference` does not create them. The eRAG repo sets their labels, so check that repo for the current values.
 
