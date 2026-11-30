@@ -300,12 +300,13 @@
       Must be one of: nri-balloons (default), cpu-pinning-operator, kubelet-static, best-effort.
     quiet: true
 
-# GPU clusters do no CPU pinning at all — the device plugin and GPU scheduler
-# own placement. Downgrade to best-effort rather than half-configuring kubelet.
+# GPU clusters do no CPU pinning — the device plugin and GPU scheduler own
+# placement — except cpu-pinning-operator, which pins GPU pods too. Downgrade to
+# best-effort rather than half-configuring kubelet.
 - name: "Preflight - CPU policy: force best-effort on non-CPU accelerators"
   when:
     - (kubernetes_accelerator | default('cpu')) != 'cpu'
-    - (kubernetes_cpu_policy | default('nri-balloons')) != 'best-effort'
+    - (kubernetes_cpu_policy | default('nri-balloons')) not in ['best-effort', 'cpu-pinning-operator']
   block:
     - name: "Preflight - CPU policy: warn that accelerator overrides pinning"
       ansible.builtin.debug:

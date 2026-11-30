@@ -51,28 +51,56 @@
   retries: "{{ helm_retries }}"
   delay: 15
 
+# The reserved pool as nri_deployment_profile / nri_reserved_cpu_list size it for
+# nri-balloons (counts from nri_cpu_balloons' compute_reserved_cpus_advanced.sh).
+# The operator takes a count, not CPU IDs, so a cpuset becomes its size.
+- name: "cpu_pinning_operator | Reserved CPUs from nri_deployment_profile"
+  vars:
+    _cpo_profile: "{{ nri_deployment_profile }}"
+    _cpo_list: "{{ nri_reserved_cpu_list | trim }}"
+    _cpo_counts: {minimal: 8, standard: 12, observability: 16, full: 20}
+    _cpo_list_count: >-
+      {%- set ns = namespace(total=0) -%}
+      {%- for part in _cpo_list.split(',') if part -%}
+        {%- set ends = part.split('-') -%}
+        {%- set ns.total = ns.total + (ends[-1] | int) - (ends[0] | int) + 1 -%}
+      {%- endfor -%}
+      {{ ns.total }}
+  block:
+    - name: "cpu_pinning_operator | Assert a known profile"
+      ansible.builtin.assert:
+        that: _cpo_list or _cpo_profile in ['siblings'] + (_cpo_counts.keys() | list)
+        fail_msg: "nri_deployment_profile='{{ _cpo_profile }}': use siblings, minimal, standard, observability or full."
+        quiet: true
+
+    - name: "cpu_pinning_operator | Balloon settings"
+      ansible.builtin.set_fact:
+        _cpo_balloon: >-
+          {{ {'cpuAllocation': 'physical-cores', 'htSiblingPolicy': 'reserved'}
+             if not _cpo_list and _cpo_profile == 'siblings'
+             else {'cpuAllocation': 'hyperthreads',
+                   'reserved': {'cpus': (_cpo_list_count | int) if _cpo_list else _cpo_counts[_cpo_profile]}} }}
+
 # ponytail: Helm installs crds/ but never upgrades them; a release that changes
 # its CRDs needs them applied from the new checkout before the upgrade.
 - name: "cpu_pinning_operator | Install via Helm"
   vars:
-    _cpo_chart: "{{ cpu_pinning_operator_src_dir }}/deploy/cpu-pinning-operator"
     _cpo_observability: "{{ observability_enabled | default(true) | bool }}"
   kubernetes.core.helm:
     name: "{{ cpu_pinning_operator_release }}"
-    chart_ref: "{{ _cpo_chart }}"
+    chart_ref: "{{ cpu_pinning_operator_src_dir }}/deploy/cpu-pinning-operator"
     release_namespace: "{{ cpu_pinning_operator_namespace }}"
     create_namespace: false
     wait: "{{ helm_wait }}"
     timeout: "{{ helm_timeout }}"
-    values_files: "{{ _cpu_pinning_operator_values_files | map('regex_replace', '^', _cpo_chart ~ '/') | list }}"
     values: >-
       {{ {'affinity': _platform_affinity | default({}),
           'balloonPinningPolicy': {'match': {'byContainerName': cpu_pinning_operator_containers},
                                    'namespaces': cpu_pinning_operator_namespaces},
-          'balloonsClusterConfig': {'balloon': {'htSiblingPolicy': cpu_pinning_operator_ht_sibling_policy}},
+          'balloonsClusterConfig': {'balloon': _cpo_balloon},
           'grafanaDashboard': {'enabled': _cpo_observability},
           'metrics': {'readers': _cpu_pinning_operator_metrics_readers if _cpo_observability else []}}
-         | combine(cpu_pinning_operator_extra_values, recursive=true) }}
+         | combine(_cpu_pinning_operator_platform_values, cpu_pinning_operator_extra_values, recursive=true) }}
   register: _cpo_helm
   until: _cpo_helm is succeeded
   retries: "{{ helm_retries }}"

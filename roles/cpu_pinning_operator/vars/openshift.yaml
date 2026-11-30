@@ -1,7 +1,11 @@
 ---
-# The chart's own OpenShift overlay: the probe SCC, the plugin's SCC grant and
-# openshift-* in the reserved pool.
-_cpu_pinning_operator_values_files: ["values-openshift.yaml"]
+# The chart's values-openshift.yaml without its reserved sizing, which follows
+# nri_deployment_profile here as on Kubernetes: the probe SCC, the plugin's SCC
+# grant and openshift-* in the reserved pool.
+_cpu_pinning_operator_platform_values:
+  openShift: {enabled: true}
+  balloonsClusterConfig: {balloon: {reservedNamespaces: ["kube-system", "openshift-*"]}}
+  nri-resource-policy-balloons: {openshift: {grant-scc: true}}
 # User-workload monitoring's Prometheus.
 _cpu_pinning_operator_metrics_readers:
   - name: prometheus-user-workload

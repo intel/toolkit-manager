@@ -9,9 +9,10 @@
 | Per-node `BalloonsPolicy` | written by the installer at install and `add-node` | written by the operator, kept in step with every node it sees |
 | Model pod annotation | added by `model-manager` | added by the operator's admission webhook |
 | Plugin namespace | `kube-system` | `cpu-pinning-operator-system` |
+| GPU model pods | not pinned | pinned to dedicated cores (`balloon-device`) |
 | Dashboards | — | Grafana per-core map per node, plus a cluster overview |
 
-Pinning only applies with `kubernetes_accelerator: cpu`.
+Unlike the other policies, this one also applies when `kubernetes_accelerator` is not `cpu`.
 
 ## Enable it
 
@@ -40,7 +41,19 @@ kubectl -n llm-inference get $POD -o jsonpath='{.metadata.annotations}' | tr , '
 kubectl -n llm-inference exec $POD -c main -- grep Cpus_allowed_list /proc/self/status
 ```
 
-By default the hyperthread siblings of the pinned cores form the reserved pool that every other pod runs on. This is the same split as `nri-balloons`' default `siblings` profile.
+**GPU models** (`vllm-cuda`, `vllm-xpu`) are pinned too. model-manager gives the pod a CPU limit equal to its request, in whole cores, and the operator puts any pod that requests a device (`nvidia.com/gpu`, `gpu.intel.com/xe`) in its `balloon-device` type. Those cores are dedicated, but they are not steered to the GPU's NUMA node. That needs the kubelet's alpha `KubeletPodResourcesGet` feature gate, which the installer does not turn on (upstream advises against it).
+
+## Reserved CPUs
+
+Every pod that is not pinned runs on the reserved pool. It is sized by the same settings as `nri-balloons` ([Reserved CPU sizing](nri-cpu-balloons.md#3-reserved-cpu-sizing)), so switching policy keeps the split:
+
+| Setting | Operator gets |
+|---|---|
+| `nri_deployment_profile: siblings` (default) | physical cores for models; every hyperthread sibling reserved |
+| `minimal` / `standard` / `observability` / `full` | 8 / 12 / 16 / 20 CPUs reserved; models may get hyperthreads |
+| `nri_reserved_cpu_list: "0-3,64-67"` | that many CPUs reserved (8). The operator picks the CPU IDs. |
+
+The operator keeps each node's reservation between 4 CPUs and 25% of its physical cores.
 
 ## Settings
 
@@ -49,7 +62,6 @@ By default the hyperthread siblings of the pinned cores form the reserved pool t
 | `cpu_pinning_operator_version` | `v1.0.0` | Release tag of the chart and image |
 | `cpu_pinning_operator_containers` | `["main", "kserve-container"]` | Container names to pin (globs allowed) |
 | `cpu_pinning_operator_namespaces` | `["llm-inference"]` | Namespaces the webhook watches |
-| `cpu_pinning_operator_ht_sibling_policy` | `reserved` | `exclude`: siblings stay idle and the reserved pool is a fixed 12 CPUs |
 | `cpu_pinning_operator_extra_values` | `{}` | Any other [chart value](https://github.com/intel/cpu-pinning-operator/blob/main/deploy/cpu-pinning-operator/values.yaml), merged last |
 
 For example, to refuse a model pod that does not fit instead of only warning about it:
@@ -65,6 +77,7 @@ cpu_pinning_operator_extra_values:
 
 - `model-manager` runs no placement pre-flight under this policy, so the operator's capacity check (`warn` by default) is the only one. A model-manager older than this policy logs `Invalid MM_CPU_POLICY='cpu-pinning-operator'` and deploys as `best-effort`; the webhook still pins the pod.
 - A pod created before a node is provisioned is admitted unpinned or denied (`enforcePinning`), so the install waits until `BalloonsClusterConfig/cluster` is `Ready`.
+- `nri_reserved_cpu_list` keeps only its size: the operator chooses which CPUs.
 - Helm does not upgrade CRDs. If a new operator release changes its CRDs, apply them from the new checkout first.
 
 Troubleshooting, architecture and every chart value: the operator's [documentation](https://github.com/intel/cpu-pinning-operator/tree/main/docs).

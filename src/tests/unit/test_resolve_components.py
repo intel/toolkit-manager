@@ -215,7 +215,8 @@ def test_cpu_pinning_operator_is_platform_after_cert_manager_and_observability()
 @pytest.mark.parametrize("variables, nri, operator", [
     ({}, True, False),
     ({"kubernetes_cpu_policy": "cpu-pinning-operator"}, False, True),
-    ({"kubernetes_cpu_policy": "cpu-pinning-operator", "kubernetes_accelerator": "xpu"}, False, False),
+    ({"kubernetes_cpu_policy": "cpu-pinning-operator", "kubernetes_accelerator": "xpu"}, False, True),
+    ({"kubernetes_accelerator": "xpu"}, False, False),
     ({"kubernetes_cpu_policy": "best-effort"}, False, False),
 ])
 def test_cpu_policy_picks_one_balloons_installer(variables, nri, operator):

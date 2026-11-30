@@ -180,7 +180,7 @@ is left as it is (or commented out).
 | `node_topology_enabled` | Prefer control-plane nodes for platform pods and worker nodes for models (a preference, not a rule). Default `true` — see [Node Topology](node-topology.md) |
 | `enforce_pss` | Pod Security labels on every namespace the installer creates. Default `true` — see [Namespace Security Labels](../reference/labels.md) |
 | `kubernetes_cpu_policy` | CPU pinning strategy for inference workloads. Default `nri-balloons` — see [CPU policy](#cpu-policy) |
-| `kubernetes_accelerator` | Compute target for inference workloads. Default `cpu` (Intel® Xeon®: tune the kubelet's CPU/NUMA settings); CPU pinning is turned off for any other value |
+| `kubernetes_accelerator` | Compute target for inference workloads. Default `cpu` (Intel® Xeon®: tune the kubelet's CPU/NUMA settings); CPU pinning is turned off for any other value, unless `kubernetes_cpu_policy: cpu-pinning-operator` |
 | `rack_scale_enabled` | Rack-scale fabric; needs `env/<name>/rack-profile.yaml`. Default `false` — see [Rack-scale deployment](../deployment/rack-scale.md) |
 | `envoy_gateway_upgrade` | `true` (default): install Envoy Gateway 1.9.3 instead of 1.7.5 (and upgrade an older one in place); the inference layer then installs KServe 0.21. `false`: 1.7.5. Never downgrades |
 | `rook_ceph_devices`, `rook_ceph_teardown_wipe_devices` | `storage_backend: ceph` only — see [Storage](#storage) |
@@ -362,7 +362,7 @@ from it.
 | `kubelet-static` | Configures the kubelet's static CPU manager (`full-pcpus-only`). Pods become Guaranteed QoS. No NRI plugin | Clusters that cannot run NRI |
 | `best-effort` | No pinning: the scheduler places threads | Development, or small clusters |
 
-Any other value stops preflight. Pinning only applies with `kubernetes_accelerator: cpu`. See
+Any other value stops preflight. Pinning only applies with `kubernetes_accelerator: cpu`, except `cpu-pinning-operator`, which pins GPU pods too. See
 [NRI CPU Balloons](nri-cpu-balloons.md) for per-node balloon sizing, or [CPU Pinning Operator](cpu-pinning-operator.md).
 
 ---

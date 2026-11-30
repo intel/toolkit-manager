@@ -432,7 +432,7 @@ All roles follow the same pattern: `defaults/main.yaml` for config, `tasks/main.
 | `velero` | Cluster backups (opt-in, `velero_enabled`; needs snapshot-capable storage). |
 | `nvidia_gpu_operator`, `gpu_observability` | NVIDIA GPU nodes on rack-scale: the GPU Operator, DCGM metrics and dashboards. |
 | `nri_cpu_balloons` | NRI CPU-balloons plugin. Generates per-node `BalloonsPolicy` CRs based on NUMA topology. Enabled only when `kubernetes_cpu_policy=nri-balloons` and `kubernetes_accelerator=cpu` ([NRI CPU Balloons](../configuration/nri-cpu-balloons.md)). |
-| `cpu_pinning_operator` | [CPU Pinning Operator](https://github.com/intel/cpu-pinning-operator): the same balloons plugin, with per-node policies and an admission webhook that pins matched model pods. Enabled only when `kubernetes_cpu_policy=cpu-pinning-operator` and `kubernetes_accelerator=cpu` ([CPU Pinning Operator](../configuration/cpu-pinning-operator.md)). |
+| `cpu_pinning_operator` | [CPU Pinning Operator](https://github.com/intel/cpu-pinning-operator): the same balloons plugin, with per-node policies and an admission webhook that pins matched model pods. Enabled only when `kubernetes_cpu_policy=cpu-pinning-operator`, on any `kubernetes_accelerator`: it pins GPU pods too ([CPU Pinning Operator](../configuration/cpu-pinning-operator.md)). |
 | `ownership` | Library role: labels what each component creates and deletes it on teardown. |
 | `layer_checks` | Library role: deployment records, run classes and the checks before an install or teardown. |
 | `backup` | Library role used by `playbooks/backup.yaml`. |

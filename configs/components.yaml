@@ -235,10 +235,11 @@ components:
   # (its chart bundles the same balloons plugin). Platform, like nri_cpu_balloons: its
   # webhook pins model pods, so `teardown inference` keeps it. After observability so
   # the chart finds the ServiceMonitor CRD. teardown: role, for helm uninstall's hooks.
+  # On any kubernetes_accelerator: it pins GPU pods too (balloon-device).
   - name: cpu_pinning_operator
     layer: platform
     teardown: role
-    enabled: "{{ (kubernetes_cpu_policy | default('nri-balloons')) == 'cpu-pinning-operator' and (kubernetes_accelerator | default('cpu')) == 'cpu' }}"
+    enabled: "{{ (kubernetes_cpu_policy | default('nri-balloons')) == 'cpu-pinning-operator' }}"
     depends_on: [cert_manager, observability]
 
   # Event-driven autoscaling (external.metrics.k8s.io); triggers query the platform

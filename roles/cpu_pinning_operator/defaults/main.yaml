@@ -24,10 +24,13 @@ cpu_pinning_operator_release: "cpu-pinning-operator"
 cpu_pinning_operator_containers: ["main", "kserve-container"]
 cpu_pinning_operator_namespaces: ["llm-inference"]
 
-# reserved (default): hyperthread siblings of pinned cores form the reserved pool that
-# every other pod runs on, the same split as nri-balloons' `siblings` profile.
-# exclude: siblings stay idle and the reserved pool is a fixed 12 CPUs (upstream default).
-cpu_pinning_operator_ht_sibling_policy: "reserved"
+# The reserved pool: the same settings, and defaults, as nri_cpu_balloons
+# (docs/configuration/nri-cpu-balloons.md#3-reserved-cpu-sizing).
+#   siblings (default)  hyperthread siblings reserved, models get physical cores
+#   minimal | standard | observability | full   8 | 12 | 16 | 20 CPUs reserved
+# nri_reserved_cpu_list (a cpuset) wins; the operator reserves that many CPUs.
+nri_deployment_profile: "siblings"
+nri_reserved_cpu_list: ""
 
 # Any other chart value (deploy/cpu-pinning-operator/values.yaml), merged last.
 cpu_pinning_operator_extra_values: {}
