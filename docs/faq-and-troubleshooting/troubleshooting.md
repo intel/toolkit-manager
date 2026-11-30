@@ -80,7 +80,7 @@ Cluster-side logs are in Loki, browsable from Grafana.
 |---------|--------------------|
 | No models after `install inference` | Expected unless you asked for them: set `llm_services_deploy_models: true` in `env/<env>/config.inference.yaml` **and** `autodeploy: true` on the model in `env/<env>/models.yaml`. Or run `./model-manager deploy <name> --wait`. |
 | `404` "No matching route found" | The `model` field is not a deployed model's name. `./model-manager list --deployed` shows them. |
-| `401` "Jwt is expired" or "Jwt is missing" (`auth_type: jwt`) | Keycloak tokens last 15 minutes. Get a new one: `source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh`. |
+| `401` "Jwt is expired" or "Jwt is missing" (`auth_type: jwt`) | Keycloak tokens last 15 minutes. Get a new one: `source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh`. |
 | `401` "Authentication Error" (`auth_type: litellm_vkey`) | Wrong, expired or revoked virtual key. |
 | Model pod stays `Pending` | Not enough free CPU or memory on any node: `kubectl describe pod -n llm-inference -l app.kubernetes.io/name=<name>`. |
 

@@ -57,7 +57,7 @@ repos:
   # Dependencies first: repos are cloned and configs seeded in file order.
   - layer: "inference"
     url: "https://github.com/<org>/<inference-repo>"
-    dest: "enterprise.ai-inference"
+    dest: "inference-toolkit"
     rev: "main"
     deployment_subdir: ""
     config_dir: ""

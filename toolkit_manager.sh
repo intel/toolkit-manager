@@ -986,6 +986,27 @@ _init_reconcile_pins() {
     done
 }
 
+# ext/ dirs renamed in 2.0, old:new. Drop once no checkout predates the rename.
+_RENAMED_DESTS=(enterprise.ai-inference:inference-toolkit enterprise.ai-erag:chatbot-toolkit enterprise.agent-toolkit:agent-toolkit)
+
+# _init_migrate_dests — move a clone under its pre-2.0 name to the new one and repoint
+# every env at it: env configs name the path, and operator config can't be overridden.
+_init_migrate_dests() {
+    local pair old new
+    for pair in "${_RENAMED_DESTS[@]}"; do
+        old="${pair%%:*}" new="${pair#*:}"
+        [[ -d "${EXT_DIR}/${old}" ]] || continue
+        [[ ! -e "${EXT_DIR}/${new}" ]] \
+            || err "both ext/${old} and ext/${new} exist, so both would claim the same layer. Remove ext/${old} (keep anything unpushed first), then re-run init."
+        mv "${EXT_DIR}/${old}" "${EXT_DIR}/${new}"
+        # Linked worktrees still point at the old path.
+        git -C "${EXT_DIR}/${new}" worktree repair >/dev/null 2>&1 || true
+        grep -rlZF --include='*.yaml' -- "$old" "$ENV_ROOT" 2>/dev/null \
+            | xargs -0r sed -i "s#${old//./\\.}#${new}#g"
+        ok "  moved ext/${old} → ext/${new}, env/*/ updated"
+    done
+}
+
 # _init_seed_defaults <env_dir> <name> — copy configs/defaults/*.yaml into the env,
 # never over an existing file.
 _init_seed_defaults() {
@@ -1183,6 +1204,7 @@ init() {
         info "  created: ${name}/inventory/hosts.yaml"
     fi
 
+    _init_migrate_dests
     _init_reconcile_pins "$sol" "$mf" "$layer" "$upgrade"
     ensure_repos "$layer" --clone
     _init_seed_defaults "$ENV_DIR" "$name"

@@ -255,6 +255,11 @@ and users; its 3.0.0 record is in the solution's own shape.
 ./toolkit_manager.sh install erag --env prod
 ```
 
+> [!NOTE]
+> From Toolkit Manager 2.0 the `ext/` folders carry the repository names: `ext/inference-toolkit`,
+> `ext/chatbot-toolkit`, `ext/agent-toolkit`. Step 2 moves a clone still under its old name
+> (`ext/enterprise.ai-*`) and rewrites that path in every `env/*/` config. It stops if both names exist.
+
 Step 3 prints, before anything changes (shortened: the `compatibility` and `config-tracking` lines
 are left out):
 
