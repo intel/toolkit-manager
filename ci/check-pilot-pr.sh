@@ -35,14 +35,14 @@ if ! node -e '
   catch { process.exit(1); }
   if (!Array.isArray(pulls) || pulls.length !== 1) process.exit(1);
   const pr = pulls[0];
-  if (pr?.state !== "open" || pr.base?.ref !== "main" ||
+  if (pr?.state !== "open" || pr.draft !== true || pr.base?.ref !== "main" ||
       pr.base?.repo?.full_name !== "intel/agent-toolkit" ||
       pr.head?.repo?.full_name !== "nishi252003/enterprise-agent-toolkit" ||
       pr.head?.ref !== "renovate-agent-sandbox-pilot/agent-sandbox-version" ||
       !Number.isSafeInteger(pr.number) || pr.number <= 0 ||
       pr.html_url !== `https://github.com/intel/agent-toolkit/pull/${pr.number}`) process.exit(1);
-  console.log(`Verified open pilot PR: ${pr.html_url}`);
+  console.log(`Verified open draft pilot PR: ${pr.html_url}`);
 ' "$response"; then
-  echo "No unique open PR from the approved pilot branch was verified; inspect GitHub and the Renovate log." >&2
+  echo "No unique open draft PR from the approved pilot branch was verified; inspect GitHub and the Renovate log." >&2
   exit 1
 fi

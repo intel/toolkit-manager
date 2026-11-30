@@ -24,7 +24,7 @@ printf '%s' "${MOCK_STATUS:-200}"
 EOF
 chmod +x "$tmp/curl"
 export PATH="$tmp:$PATH" RENOVATE_TOKEN=test_token
-valid='[{"number":99,"state":"open","html_url":"https://github.com/intel/agent-toolkit/pull/99","base":{"ref":"main","repo":{"full_name":"intel/agent-toolkit"}},"head":{"ref":"renovate-agent-sandbox-pilot/agent-sandbox-version","repo":{"full_name":"nishi252003/enterprise-agent-toolkit"}}}]'
+valid='[{"number":99,"state":"open","draft":true,"html_url":"https://github.com/intel/agent-toolkit/pull/99","base":{"ref":"main","repo":{"full_name":"intel/agent-toolkit"}},"head":{"ref":"renovate-agent-sandbox-pilot/agent-sandbox-version","repo":{"full_name":"nishi252003/enterprise-agent-toolkit"}}}]'
 output=$(MOCK_BODY="$valid" bash ci/check-pilot-pr.sh)
 [[ "$output" == *"https://github.com/intel/agent-toolkit/pull/99"* ]]
 [[ "$output" != *"$RENOVATE_TOKEN"* ]]
@@ -39,6 +39,11 @@ fi
 wrong=$(printf '%s' "$valid" | jq '.[0].head.repo.full_name = "someone/else"')
 if MOCK_BODY="$wrong" bash ci/check-pilot-pr.sh >/dev/null 2>&1; then
   echo "Expected wrong fork to fail" >&2
+  exit 1
+fi
+ready=$(printf '%s' "$valid" | jq '.[0].draft = false')
+if MOCK_BODY="$ready" bash ci/check-pilot-pr.sh >/dev/null 2>&1; then
+  echo "Expected non-draft PR to fail" >&2
   exit 1
 fi
 echo "Pilot PR verification checks passed"

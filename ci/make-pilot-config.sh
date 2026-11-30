@@ -13,5 +13,6 @@ jq '
   .force.dependencyDashboard = {"enabled": false, "title": "Agent Sandbox Pilot Dependency Dashboard"} |
   .force.pruneStaleBranches = false |
   .force.branchPrefix = "renovate-agent-sandbox-pilot/" |
+  .force.draftPR = true |
   .force.prConcurrentLimit = 1
 ' "$input" >"$output"

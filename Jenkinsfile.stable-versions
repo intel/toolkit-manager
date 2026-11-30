@@ -103,8 +103,8 @@ spec:
         )
         booleanParam(
             name: 'CREATE_PRS',
-            defaultValue: false,
-            description: 'Create or update the approved Agent Sandbox pilot PR after a successful scoped dry run'
+            defaultValue: true,
+            description: 'Create draft PRs for validated Agent Toolkit updates; disable for discovery only'
         )
         booleanParam(
             name: 'VERIFY_PR_CREDENTIAL',
@@ -135,8 +135,11 @@ spec:
                          params.PILOT_DRY_RUN || params.VERIFY_PR_CREDENTIAL)) {
                         error('Redis fix validation requires only intel/agent-toolkit and all PR/pilot/credential flags disabled.')
                     }
+                    if (params.PILOT_DRY_RUN && params.CREATE_PRS) {
+                        error('The Agent Sandbox pilot dry run is discovery-only; disable CREATE_PRS.')
+                    }
                     if ((params.PILOT_DRY_RUN || params.CREATE_PRS) && params.REPOSITORIES != 'intel/agent-toolkit') {
-                        error('The Agent Sandbox pilot requires REPOSITORIES=intel/agent-toolkit.')
+                        error('PR creation and the Agent Sandbox pilot require REPOSITORIES=intel/agent-toolkit.')
                     }
                     if (!(params.REPOSITORIES ==~ /[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(,[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)*/)) {
                         error('REPOSITORIES must be a comma-separated list of GitHub owner/repository names without spaces.')
@@ -281,7 +284,7 @@ spec:
         }
 
         stage('Agent Sandbox pilot dry run') {
-            when { expression { params.PILOT_DRY_RUN || params.CREATE_PRS } }
+            when { expression { params.PILOT_DRY_RUN } }
             steps {
                 sh '''#!/usr/bin/env bash
                     set -euo pipefail
@@ -323,28 +326,29 @@ spec:
             }
         }
 
-        stage('Create Agent Sandbox pilot PR') {
+        stage('Publish validated upgrade draft PRs') {
             when { expression { params.CREATE_PRS } }
             steps {
                 container('renovate') {
                     withCredentials([usernamePassword(credentialsId: 'validation-agent-github-pat', usernameVariable: 'GITHUB_USERNAME', passwordVariable: 'RENOVATE_TOKEN')]) {
-                        withEnv(['RENOVATE_REPOSITORIES=intel/agent-toolkit', "RENOVATE_CONFIG_FILE=${env.WORKSPACE}/stable-pilot-config.json", 'RENOVATE_DRY_RUN=']) {
-                            sh '''#!/usr/bin/env bash
-                                set -euo pipefail
-                                set +x
-                                export RENOVATE_FORK_TOKEN="$RENOVATE_TOKEN"
-                                renovate | tee stable-pull-requests.jsonl
-                                bash ci/check-pilot-pr.sh
-                            '''
-                        }
+                        sh '''#!/usr/bin/env bash
+                            set -euo pipefail
+                            set +x
+                            source_commit=$(node -p "require('./stable-components.json').sourceCommit")
+                            [[ "$source_commit" =~ ^[a-f0-9]{40}$ ]]
+                            source_dir=$(mktemp -d)
+                            trap 'rm -rf -- "$source_dir"' EXIT
+                            git -C "$source_dir" init --quiet
+                            git -C "$source_dir" fetch --quiet --depth 1 https://github.com/intel/agent-toolkit.git "$source_commit"
+                            git -C "$source_dir" checkout --quiet --detach FETCH_HEAD
+                            [[ "$(git -C "$source_dir" rev-parse HEAD)" == "$source_commit" ]]
+                            export UPGRADE_PR_FORK="${GITHUB_USERNAME}/enterprise-agent-toolkit"
+                            node ci/upgrade-pr.cjs publish "$source_dir" \
+                                stable-components.json stable-discovery.jsonl stable-upgrade-matrix.json \
+                                stable-static-validation.json stable-artifact-verification.json \
+                                stable-security-summary.json "$UPGRADE_PR_FORK"
+                        '''
                     }
-                }
-                withEnv(['RENOVATE_REPOSITORIES=intel/agent-toolkit']) {
-                    sh '''#!/usr/bin/env bash
-                        set -euo pipefail
-                        bash ci/check-renovate-report.sh stable-pull-requests.jsonl
-                        bash ci/check-pilot-report.sh stable-pull-requests.jsonl
-                    '''
                 }
             }
         }

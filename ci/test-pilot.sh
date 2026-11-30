@@ -14,6 +14,7 @@ jq -e '
   .force.dependencyDashboard.title == "Agent Sandbox Pilot Dependency Dashboard" and
   .force.pruneStaleBranches == false and
   .force.branchPrefix == "renovate-agent-sandbox-pilot/" and
+  .force.draftPR == true and
   .force.prConcurrentLimit == 1 and
   .force.packageRules[0].matchPackageNames == ["!kubernetes-sigs/agent-sandbox"] and
   .force.packageRules[0].enabled == false and

@@ -1,13 +1,15 @@
 # Jenkins stable-version discovery
 
 The pipeline in `Jenkinsfile.stable-versions` uses self-hosted Renovate to
-discover dependency updates and open pull requests in their owning GitHub
-repositories. It builds an evidence-based upgrade matrix and runs offline static
-checks, but does not install updates or access a deployment cluster.
+discover dependency updates for Agent Toolkit. It builds an evidence-based
+upgrade matrix and runs offline static checks, but does not install updates or
+access a deployment cluster.
 It runs weekly during the 02:00 UTC hour on Monday, within
-Renovate's weekly update window. By default it runs discovery, static,
-artifact and image-vulnerability gates without deployment. The optional
-PR-creation path is restricted to the approved Agent Sandbox pilot.
+Renovate's weekly update window. It runs discovery, static, artifact and
+image-vulnerability gates without deployment. `CREATE_PRS` defaults to true:
+publication runs only after every gate passes and is limited to the exact
+validated candidates. The PRs are drafts, CODEOWNERS are requested for review,
+and deployment, smoke and rollback testing remain pending.
 
 Renovate's GitHub vulnerability-alert integration is disabled for all
 repositories in this job because its discovery credential cannot read the
@@ -225,9 +227,9 @@ the archived JSON report.
 
 These are static syntax/render checks, not full Ansible lint, generated Compose
 semantic validation, Kubernetes server-schema validation, or compatibility
-certification. Artifact and vulnerability checks run as separate later gates. Passing
-them cannot enable non-pilot PR creation or deployments. A baseline failure also
-prevents the existing pilot PR stage from running.
+certification. Artifact and vulnerability checks run as separate later gates.
+Only after all three gates pass can the validated-candidate publisher create
+draft PRs. A baseline failure prevents publication.
 
 ## Candidate artifact gate
 
@@ -316,8 +318,7 @@ Trivy 0.76.0 confirmed the command/report integration and returned a blocking
 finding under this policy. The complete candidate set has **not** been scanned
 locally. A Jenkins security-stage failure with findings can therefore be a
 correct gate outcome, not a pipeline malfunction; inspect the reports before
-changing candidate versions. This gate intentionally runs before any pilot PR
-creation.
+changing candidate versions. This gate intentionally runs before PR publication.
 
 ## Dedicated disposable-cluster setup (deployment disabled)
 
@@ -350,9 +351,11 @@ they are requirements, not implemented/passing runtime tests.
 
 ## Jenkins setup
 
-1. Commit `Jenkinsfile.stable-versions` and `ci/renovate-config.json` to a
-   trusted repository branch. Review this configuration before granting it
-   credentials.
+1. Propose `Jenkinsfile.stable-versions` and `ci/renovate-config.json` in a
+   reviewed pull request to the separate repository whose `main` branch owns
+   the Jenkins pipeline. Its current `main` does not contain
+   `Jenkinsfile.stable-versions`; do not deploy by pushing directly to that
+   branch. Review the pipeline and configuration before granting credentials.
 2. Provide a trusted Jenkins Kubernetes cloud with the `proxy` pod template.
    The job uses the existing agent container for checkout and report checks,
    and a `renovate/renovate:44.257.9` container for Renovate. It requires a
@@ -383,17 +386,31 @@ they are requirements, not implemented/passing runtime tests.
    into Git.
 3. Configure the Jenkins **Secret text** credential `renovate-github-token`
    for discovery; its value is passed to Renovate as the GitHub token.
-   PR creation uses the separate **Username with password**
-   credential `validation-agent-github-pat`, whose password field is passed to
-   Renovate as the GitHub token. The credential owners must authorize the job
-   and the discovery token must have read access to repository contents and
-   metadata. For PR creation the account must be authorized to create or use
-   forks, push branches to those forks, and open pull requests against the parent
-   repositories. Repository and organization
-   policies can restrict these operations; use organization-approved
-   credentials and confirm permissions before enabling PR creation.
-   The configured Git author is the approved Nishi Shah GitHub no-reply
-   identity; update it if the organization assigns a dedicated bot identity.
+   PR publication uses the separate **Username with password** credential
+   `validation-agent-github-pat`; its password is supplied as `RENOVATE_TOKEN`
+   to the GitHub API publisher. Its username selects the credential-owned
+   `enterprise-agent-toolkit` fork (currently
+   `nishi252003/enterprise-agent-toolkit`). The account must have push access
+   to that fork and permission to create draft PRs and request CODEOWNERS
+   reviews on `intel/agent-toolkit`. Reviewers are resolved from
+   `intel/agent-toolkit`'s `.github/CODEOWNERS` at the validated upstream
+   commit, not from the Jenkinsfile-owning repository. The discovery
+   credential remains read-only. Confirm organization policy and permissions
+   before enabling PR creation. Resolution follows GitHub precedence:
+   `.github/CODEOWNERS`, then `CODEOWNERS`, then `docs/CODEOWNERS`. The
+   publisher's dependency-free matcher supports `*`, `**`, `?`, and bracket
+   character classes, with GitHub-style root anchoring and last-match-wins
+   behavior. It does not implement all CODEOWNERS syntax (including escaped
+   patterns or negated patterns); unsupported patterns fail publication.
+   Publication also fails if any changed file has no matched owner or if the
+   CODEOWNERS file is missing. GitHub must accept each requested user/team;
+   API rejection (for example, an unavailable or ineligible owner) fails the
+   stage. Since the draft is created before reviews are requested, inspect it
+   and request reviewers manually if that step fails.
+   Configure branch protection or a ruleset on `intel/agent-toolkit:main`
+   to require pull requests and human approval, with appropriate bypass
+   restrictions. A draft cannot be merged until marked ready, but draft status
+   and this pipeline alone cannot enforce approval after that transition.
 4. Create a Pipeline job using **Pipeline script from SCM** and select
    `Jenkinsfile.stable-versions` as the script path. Restrict who can configure
    or run the job and access its artifacts. Never expose the credential to
@@ -422,22 +439,32 @@ they are requirements, not implemented/passing runtime tests.
    `nishi252003/enterprise-agent-toolkit` fork without changing GitHub, run
    with `VERIFY_PR_CREDENTIAL=true` and `CREATE_PRS=false`. The check verifies
    the fork's parent and reported push access, not permission to create pull
-   requests. The fork contains existing work; obtain approval for Renovate to
-   update its default branch before PR creation. This check runs in the
-   Renovate container and requires curl and Node.js there.
-6. To test PR creation, explicitly set `CREATE_PRS=true` with the repository
-   set to `intel/agent-toolkit`. The job repeats the scoped dry run and verifies
-   the PR credential before running Renovate against the same pilot config.
-   It creates or updates only the Agent Sandbox pilot proposal in the
-   `renovate-agent-sandbox-pilot/` namespace. The job checks for the open PR,
-   but the live run can make changes before a subsequent check fails. Inspect
-   GitHub and the archived report after any failure. The fork mode can update
-   the approved personal fork's default branch. The job does not merge PRs,
-   prove compatibility, or verify the PR's checks.
+   requests or request reviews. This check runs in the Renovate container and
+   requires curl and Node.js.
+6. To publish validated updates, explicitly confirm `CREATE_PRS=true` and
+   `REPOSITORIES=intel/agent-toolkit`. The normal discovery, static,
+   artifact-digest and image-security stages must all pass first. The publisher
+   does not run Renovate in write mode: it rebuilds proposals from the current
+   discovery report, checks every evidence report against the exact discovered
+   commit, fetches that commit into a clean temporary checkout, and verifies
+   upstream `main` still points to it before publishing. Candidate branches
+   contain only the validated file changes and are created in the PAT account's
+   fork; the upstream PR targets `intel/agent-toolkit:main`. Existing branches
+   and PRs are reused only when their commit/tree and PR identity match the
+   validated candidate. Retries do not create duplicate PRs or reviewer
+   requests. Matching CODEOWNERS from the validated source commit are requested
+   as reviewers. A mismatch, changed upstream `main`, or GitHub API/permission
+   failure stops the run explicitly. The publisher creates draft PRs only and
+   never merges or enables auto-merge.
+   The Jenkins invocation is
+   `node ci/upgrade-pr.cjs publish "$source_dir" stable-components.json stable-discovery.jsonl stable-upgrade-matrix.json stable-static-validation.json stable-artifact-verification.json stable-security-summary.json "$UPGRADE_PR_FORK"`;
+   `UPGRADE_PR_FORK` is derived from the validated credential username and
+   `enterprise-agent-toolkit`.
 7. Jenkins applies the in-file weekly trigger after the pipeline has run from
-   the configured SCM branch. Scheduled builds use parameter defaults and run
-   discovery only. Confirm the job is authorized to run this trusted branch and that
-   Jenkins honors the explicit UTC schedule.
+   the configured SCM branch. Scheduled builds use parameter defaults, so
+   `CREATE_PRS=true`; set it false for discovery and validation without
+   publication. Confirm the job is authorized to run this trusted branch and
+   that Jenkins honors the explicit UTC schedule.
 
 Renovate report gates fail if Renovate logs warnings or errors, or if its report does not
 show extracted dependencies for every requested repository. The report check
@@ -449,18 +476,18 @@ GitHub reports SSO authorization is required. This diagnostic requires `curl`
 in the Renovate container; it does not print the token or alert contents and
 does not bypass the report check.
 
-The PR stage performs its own lookup; releases or base branches can change
-between the two stages, so a PR may differ from the discovery report. Renovate
-can create some PRs before a later repository or registry fails. Inspect the
-logs and existing PRs after a failed run. A successful process exit does not
-guarantee that every expected component was recognized: inspect the report,
-including skipped dependencies, and add explicit coverage checks
-before relying on it as a complete inventory.
+The publisher does not perform a second Renovate lookup. It reconstructs the
+candidate from the archived-in-run discovery data and checks the static,
+artifact and security reports for exact source provenance and candidate
+coverage. It also checks upstream `main` immediately before publication.
+Inspect GitHub and the archived reports after any failure: a network interruption
+can occur after GitHub has accepted a branch, PR, or review request, and the next
+run is designed to safely verify and resume that candidate.
 
-Pull requests require human review and additional artifact/security,
-compatibility and deployment validation. Renovate is configured not to
-automerge; this pipeline's static gate does not provide runtime compatibility,
-backup, or rollback gates. In particular,
+Draft pull requests require human review and additional compatibility and
+deployment validation. This publisher does not enable auto-merge; the pipeline's
+static and artifact/security gates do not provide runtime compatibility, backup,
+or rollback validation. In particular,
 Istio's four chart dependencies must match and their chart lock and appVersion
 need review. KServe and platform Envoy Gateway versions are cross-repository
 dependencies and must be coordinated manually. Do not treat grouped proposals
