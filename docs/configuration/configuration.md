@@ -135,7 +135,7 @@ lines are optional settings (remove the `# ` to use one). It has eight sections:
 | 4. Components | `istio_enabled`, `observability_enabled` (and Prometheus retention and size), `metrics_server_enabled`, `headlamp_enabled` (on), `keda_enabled`, `velero_enabled`, `kata_containers_enabled`, `kata_runtime` |
 | 5. Storage | `storage_backend` and its `custom` settings, `object_store_backend`, `seaweedfs_volume_storage_size` |
 | 6. Sign-in | `auth_type` (API auth: `jwt` by default, `litellm_vkey` with the Agent Toolkit; set here only to force it for every layer), platform-admin MFA, `headlamp_byo_apiserver_trusted` |
-| 7. Advanced | `node_topology_enabled`, `enforce_pss`, CPU policy, `kubernetes_accelerator`, `rack_scale_enabled`, `envoy_gateway_upgrade` (on: Envoy Gateway 1.9.3) |
+| 7. Advanced | `node_topology_enabled`, `enforce_pss`, CPU policy, `kubernetes_accelerator`, `rack_scale_enabled`, `envoy_gateway_upgrade` (on: Envoy Gateway 1.10.0) |
 | 8. Hardware and platform specific | Ceph devices, NetApp ONTAP, OpenShift checks |
 
 Keycloak and the gateway always install; section 4 switches the rest on or off. LiteLLM and
@@ -182,7 +182,7 @@ is left as it is (or commented out).
 | `kubernetes_cpu_policy` | CPU pinning strategy for inference workloads. Default `nri-balloons` — see [CPU policy](#cpu-policy) |
 | `kubernetes_accelerator` | Compute target for inference workloads. Default `cpu` (Intel® Xeon®: tune the kubelet's CPU/NUMA settings); CPU pinning is turned off for any other value |
 | `rack_scale_enabled` | Rack-scale fabric; needs `env/<name>/rack-profile.yaml`. Default `false` — see [Rack-scale deployment](../deployment/rack-scale.md) |
-| `envoy_gateway_upgrade` | `true` (default): install Envoy Gateway 1.9.3 instead of 1.7.5 (and upgrade an older one in place); the inference layer then installs KServe 0.21. `false`: 1.7.5. Never downgrades |
+| `envoy_gateway_upgrade` | `true` (default): install Envoy Gateway 1.10.0 instead of 1.7.5 (and upgrade an older one in place); the inference layer then installs KServe 0.21. `false`: 1.7.5. Never downgrades |
 | `rook_ceph_devices`, `rook_ceph_teardown_wipe_devices` | `storage_backend: ceph` only — see [Storage](#storage) |
 | `ontap_*`, `gateway_s3_subdomain` | `storage_backend: netapp-trident` only — see [NetApp ONTAP and Trident](../deployment/netapp-ontap.md) |
 | `cluster_distribution`, `openshift_prereq_*` | OpenShift only — see [Deploy on OpenShift](../deployment/openshift.md) |
@@ -556,7 +556,7 @@ versions, so normally you change versions by moving to a newer Toolkit Manager r
 editing them.
 
 The one version switch in `global_config.yaml` is `envoy_gateway_upgrade`: `true` moves Envoy
-Gateway from 1.7.5 to 1.9.3 (and the matching Gateway API and KServe release lines), and never
+Gateway from 1.7.5 to 1.10.0 (and the matching Gateway API and KServe release lines), and never
 downgrades.
 
 For a test, you can override a pinned version for one run, for example:
