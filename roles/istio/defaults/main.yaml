@@ -38,7 +38,7 @@ istio_csr_helm_repo_name: "jetstack"
 istio_csr_helm_repo_url: "https://charts.jetstack.io"
 istio_csr_helm_chart_name: "cert-manager-istio-csr"
 istio_csr_helm_release_name: "cert-manager-istio-csr"
-istio_csr_helm_chart_version: "0.15.1"
+istio_csr_helm_chart_version: "0.17.0"
 istio_csr_wait_timeout: "300s"
 
 # ClusterIssuer that signs the istio-ca Certificate.

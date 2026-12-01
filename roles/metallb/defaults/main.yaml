@@ -3,7 +3,7 @@
 # MetalLB Role Defaults
 # =============================================================================
 
-metallb_version: "0.15.3"
+metallb_version: "0.16.2"
 metallb_namespace: "metallb-system"
 metallb_helm_repo: "https://metallb.github.io/metallb"
 metallb_wait_timeout: "300s"
