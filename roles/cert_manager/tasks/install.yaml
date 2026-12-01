@@ -69,18 +69,6 @@
           register: _gateway_crd
           failed_when: false
 
-        - name: "cert_manager | Label namespace — Istio"
-          kubernetes.core.k8s:
-            state: present
-            definition:
-              apiVersion: v1
-              kind: Namespace
-              metadata:
-                name: "{{ certmanager_namespace }}"
-                labels:
-                  istio.io/dataplane-mode: "ambient"
-          when: istio_enabled | default(false) | bool
-
         - name: "cert_manager | Label namespace — PSS"
           kubernetes.core.k8s:
             state: present
@@ -134,6 +122,19 @@
         - name: "cert_manager | Pause for webhook readiness"
           ansible.builtin.pause:
             seconds: 10
+
+    # Out of the mesh: cert-manager and istio-csr renew istiod's 1 h certificate, so
+    # in the mesh they lose the API server once it expires (a cluster off for over an
+    # hour) and never renew it. Also unlabels clusters installed with the label.
+    - name: "cert_manager | Keep namespace out of the Istio mesh"
+      kubernetes.core.k8s:
+        state: patched
+        kind: Namespace
+        name: "{{ certmanager_namespace }}"
+        definition:
+          metadata:
+            labels:
+              istio.io/dataplane-mode: null
 
     # ServiceMonitors require Prometheus Operator CRDs which are installed by the
     # observability role (runs after cert-manager). Skip silently if not yet present.
