@@ -77,12 +77,16 @@ comes from into `ext/`. The layer name (`inference`, `erag`, `agent-toolkit`: th
 manifest in `configs/repos/`) determines which repositories are cloned and which configs are
 seeded; an unknown name is refused with the list of valid ones.
 
+`chatbot` and `chatbot-toolkit` are names for the `erag` layer, accepted by every command that
+takes a layer (`init`, `install`, `teardown`, `validate`, `--skip`, `run_backup.sh`). `erag` still
+works, and env files, configs and labels keep the `erag` name, so existing envs need no change.
+
 ```bash
 ./toolkit_manager.sh init inference                    # standard inference stack
-./toolkit_manager.sh init erag                         # inference + Intel® Chatbot Toolkit (default chatqna flavour)
-./toolkit_manager.sh init erag --flavour docsum        # Intel® Chatbot Toolkit with the docsum pipeline preset
+./toolkit_manager.sh init chatbot                      # inference + Intel® Chatbot Toolkit (default chatqna flavour)
+./toolkit_manager.sh init chatbot --flavour docsum     # Intel® Chatbot Toolkit with the docsum pipeline preset
 ./toolkit_manager.sh init agent-toolkit                # inference + Intel® Agent Toolkit
-./toolkit_manager.sh init erag --env prod              # create env/prod/ instead of env/local/
+./toolkit_manager.sh init chatbot --env prod           # create env/prod/ instead of env/local/
 ./toolkit_manager.sh init inference --upgrade          # move already-cloned repos to the revisions pinned now
 ```
 
@@ -123,8 +127,8 @@ Deploy components. Dependencies are resolved automatically.
 # A single component on its own, nothing else
 ./toolkit_manager.sh install metallb --only --env local
 
-# Opt-in Intel® Chatbot Toolkit (run `init erag` first)
-./toolkit_manager.sh install erag --env local
+# Opt-in Intel® Chatbot Toolkit (run `init chatbot` first)
+./toolkit_manager.sh install chatbot --env local
 
 # Opt-in Intel® Agent Toolkit (run `init agent-toolkit` first)
 ./toolkit_manager.sh install agent-toolkit --env local
@@ -136,7 +140,7 @@ Deploy components. Dependencies are resolved automatically.
 ./toolkit_manager.sh install inference --env local -- -vvv
 
 # Run past a refusing upgrade check (the run is recorded as forced)
-./toolkit_manager.sh install erag --env local --force
+./toolkit_manager.sh install chatbot --env local --force
 ```
 
 What happens:
@@ -194,10 +198,10 @@ Teardown deletes what `install` labelled with `toolkit-manager.intel.com/env` an
 ./toolkit_manager.sh teardown keycloak --only --env local
 
 # Remove the Intel® Chatbot Toolkit (keeps platform and inference)
-./toolkit_manager.sh teardown erag --env local
+./toolkit_manager.sh teardown chatbot --env local
 
-# Destroy the cluster without uninstalling erag from it first
-./toolkit_manager.sh teardown infrastructure --skip erag --env local
+# Destroy the cluster without uninstalling the chatbot from it first
+./toolkit_manager.sh teardown infrastructure --skip chatbot --env local
 ```
 
 What to expect:
@@ -221,7 +225,7 @@ It changes nothing.
 ```bash
 ./toolkit_manager.sh validate inference --env local
 ./toolkit_manager.sh validate kserve --env local
-./toolkit_manager.sh validate erag --env local
+./toolkit_manager.sh validate chatbot --env local
 ```
 
 Checks are implemented per-component as `tasks/validate.yaml` (asserts, connectivity, replica
@@ -331,7 +335,7 @@ See [Upgrade a Layer](../deployment/upgrade.md#backup-and-restore).
 | `--flavour <name>` | (init only) Select a preset for the layer being inited (e.g., `chatqna`, `docsum`) |
 | `--upgrade` | (init only) Move already-cloned `ext/` repos onto the revisions the manifests pin now. Refuses on local changes; never rewrites your configs |
 | `--only` | (`install`, `teardown`, `validate`) Act on the target alone, without the components it depends on (install) or that depend on it (teardown) |
-| `--skip <names>` | (`install`, `teardown`, `validate`) Comma-separated layers or components to leave out of the plan (e.g., `--skip erag` to tear down the cluster without uninstalling erag first) |
+| `--skip <names>` | (`install`, `teardown`, `validate`) Comma-separated layers or components to leave out of the plan (e.g., `--skip chatbot` to tear down the cluster without uninstalling it first) |
 | `--force` | (`install`, `teardown`, `add-node`, `remove-node`) Skip the confirmation prompt (required in CI, where there is no terminal to answer it). On `install`, also run past a refusing upgrade check, recorded as forced |
 | `--dry-run` | (`add-node`/`remove-node` only) Print the computed node changes and the Kubespray command, then exit. `remove-node` also prints where each pod would move |
 | `--node-lost` | (`remove-node` only) For a node that is already `NotReady`: no PodDisruptionBudget check, the drain is given up after 60 s, and the node is not reset over SSH. The capacity check still runs. Refused if the node is still `Ready` |

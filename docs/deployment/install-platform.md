@@ -17,7 +17,7 @@ The installer sets up these layers automatically, each on top of the one before:
                                    Intel GPU device plugin (only on nodes with an Intel GPU); optional: Headlamp, KEDA, Velero
 3. Intel® Inference Toolkit     — from the inference repository: KServe, the Envoy AI Gateway and the model services
                                    (LiteLLM and Langfuse too in LiteLLM mode)
-4. Intel® Chatbot Toolkit   — opt-in (vector DB, ingestion, chat, UI) — requires init erag + install erag
+4. Intel® Chatbot Toolkit   — opt-in (vector DB, ingestion, chat, UI) — requires init chatbot + install chatbot
 ```
 
 You run **one command** and it installs every layer the target needs. `./toolkit_manager.sh show` lists every layer and component.
@@ -943,11 +943,11 @@ Intel® Chatbot Toolkit adds document ingestion, vector search, RAG pipelines, a
 **Quick path:**
 
 ```bash
-./toolkit_manager.sh init erag --env <name>
-./toolkit_manager.sh install erag --env <name>
+./toolkit_manager.sh init chatbot --env <name>
+./toolkit_manager.sh install chatbot --env <name>
 ```
 
-The `init erag` command downloads the inference and Intel® Chatbot Toolkit repositories (dependencies first), creates `env/<name>/config.erag.yaml` from the selected pipeline flavour (default: `chatqna`; pick another with `--flavour`), and records the layer in `env/<name>/.solutions.yaml`. The `install erag` command first installs whatever it needs that is missing (infrastructure → platform → inference), then installs the RAG application layer.
+The `init chatbot` command downloads the inference and Intel® Chatbot Toolkit repositories (dependencies first), creates `env/<name>/config.erag.yaml` from the selected pipeline flavour (default: `chatqna`; pick another with `--flavour`), and records the layer in `env/<name>/.solutions.yaml`. The `install chatbot` command first installs whatever it needs that is missing (infrastructure → platform → inference), then installs the RAG application layer.
 
 **See the full guide:** [Getting Started with Intel® Chatbot Toolkit](../getting-started/chatbot-toolkit.md) covers prerequisites, flavour selection, per-layer install and teardown, configuration, and troubleshooting.
 

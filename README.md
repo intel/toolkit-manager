@@ -175,8 +175,8 @@ Keep the admin key to yourself; give each application or agent its own virtual k
 **What you get:** a chat web UI at `https://inteltoolkits.ai` that answers from your own documents: document ingestion, a vector database, the RAG pipeline and chat history.
 
 ```bash
-./toolkit_manager.sh init erag
-./toolkit_manager.sh install erag
+./toolkit_manager.sh init chatbot
+./toolkit_manager.sh install chatbot
 ```
 
 More: [Getting Started with Intel® Chatbot Toolkit](docs/getting-started/chatbot-toolkit.md) (prerequisites, sign-in, pipelines).

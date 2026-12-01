@@ -39,10 +39,10 @@ backup_usage() {
     TKM_LOG_LEVEL          info (default) | debug | trace, as for toolkit_manager.sh
 
   Examples:
-    $me backup erag --env prod
-    $me list erag --env prod
-    $me restore erag --env prod
-    $me restore erag --env prod --from <backup> --force
+    $me backup chatbot --env prod
+    $me list chatbot --env prod
+    $me restore chatbot --env prod
+    $me restore chatbot --env prod --from <backup> --force
 
 EOF
 }
@@ -68,7 +68,7 @@ backup_parse_args() {
             --)      shift; EXTRA_VARS+=("$@"); break ;;
             -*)      err "Unknown option: '$1'. Valid: --env <name> | --from <backup> | --force (pass ansible args after --). Try --help." ;;
             *)       [[ -z "$TARGET" ]] || err "Unexpected argument: '$1'. ${ACTION} takes one layer."
-                     TARGET="$1"; shift ;;
+                     TARGET=$(_layer_name "$1"); shift ;;
         esac
     done
     [[ -n "$TARGET" ]] || err "${ACTION} needs a layer. Layers: $(known_layers | tr '\n' ' ')"

@@ -198,7 +198,7 @@ usage() {
                            is no terminal to answer it); on install, also run past
                            a refusing upgrade check, recorded as forced
     --skip <names>         comma-separated layers or components to leave out of the
-                           plan, e.g. --skip erag to tear down the cluster without
+                           plan, e.g. --skip chatbot to tear down the cluster without
                            uninstalling it first
     --dry-run              (add-node/remove-node) print the computed node diff and
                            the Kubespray command that would run, then exit. For
@@ -232,11 +232,11 @@ usage() {
     $me show                                   # list layers/components
     $me configure                              # one-time machine prep
     $me init inference                         # seed env/local/ for inference
-    $me init erag                              # seed env/local/ for erag (+ deps)
-    $me init erag --flavour docsum             # erag + docsum pipeline preset
-    $me init erag --env prod                   # seed env/prod/ for erag
-    $me init erag --upgrade                    # move ext/ to the revs pinned now
-    $me install erag                           # install just the erag layer
+    $me init chatbot                           # seed env/local/ for chatbot (+ deps)
+    $me init chatbot --flavour docsum          # chatbot + docsum pipeline preset
+    $me init chatbot --env prod                # seed env/prod/ for chatbot
+    $me init chatbot --upgrade                 # move ext/ to the revs pinned now
+    $me install chatbot                        # install just the chatbot layer (chatbot-toolkit, erag work too)
     $me status                                 # see what's installed (env=local)
     $me install --env prod platform            # multi-env on one bastion
     $me install metallb --only -- -vvv
@@ -1952,6 +1952,15 @@ _opt_value() {
         || err "$1 requires a value (got '${2:-<nothing>}')."
 }
 
+# _layer_name <name> — new product names resolve to the layer's internal name, which
+# env records, configs and labels keep, so existing envs work unchanged.
+_layer_name() {
+    case "$1" in
+        chatbot|chatbot-toolkit) echo erag ;;
+        *)                       echo "$1" ;;
+    esac
+}
+
 # parse_args
 parse_args() {
     ACTION="" TARGET="" ENV_NAME="local" ONLY=false FORCE=false SKIP="" DRY_RUN=false HEALTH=false NODE_LOST=false
@@ -1981,7 +1990,7 @@ parse_args() {
                 -*)         err "Unknown option for init: '$1'. Valid: --env <name>, --flavour <name>, --upgrade, --force." ;;
                 *)          [[ -z "$INIT_LAYER" ]] \
                                 || err "init takes one layer, got '${INIT_LAYER}' and '$1'."
-                            INIT_LAYER="$1"; shift ;;
+                            INIT_LAYER=$(_layer_name "$1"); shift ;;
             esac
         done
         set --
@@ -2009,7 +2018,9 @@ parse_args() {
             --force)         FORCE=true; shift ;;
             --skip)          [[ "$ACTION" =~ ^(add-node|remove-node)$ ]] \
                                  && err "--skip does not apply to add-node/remove-node."
-                             _opt_value --skip "${2:-}"; SKIP="$2"; shift 2 ;;
+                             _opt_value --skip "${2:-}"
+                             local _n; for _n in ${2//,/ }; do SKIP+="${SKIP:+,}$(_layer_name "$_n")"; done
+                             shift 2 ;;
             --dry-run)       [[ "$ACTION" =~ ^(add-node|remove-node)$ ]] \
                                  || err "--dry-run applies to add-node/remove-node only."
                              DRY_RUN=true; shift ;;
@@ -2023,7 +2034,7 @@ parse_args() {
             -*)              err "Unknown option: '$1'. Valid: --env <name> | --only | --force | --skip <names> | --dry-run | --health | --node-lost (pass ansible args after --). Try --help." ;;
             *)
                 if [[ "$_takes_target" == "true" && -z "$TARGET" ]]; then
-                    TARGET="$1"; shift
+                    TARGET=$(_layer_name "$1"); shift
                 else
                     err "Unexpected argument: '$1'. Try --help."
                 fi

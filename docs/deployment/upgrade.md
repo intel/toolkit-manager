@@ -15,13 +15,13 @@ and either goes ahead or refuses with the command that fixes the problem.
 
 In short, to upgrade a solution layer such as the Intel® Chatbot Toolkit (`erag`):
 
-1. **Back up** the layer with the release that is installed now: `./run_backup.sh backup erag --env prod`
+1. **Back up** the layer with the release that is installed now: `./run_backup.sh backup chatbot --env prod`
    (see [Backup and restore](#backup-and-restore)).
-2. **Move the checkout** to the new release, then run `./toolkit_manager.sh init erag --env prod --upgrade`
+2. **Move the checkout** to the new release, then run `./toolkit_manager.sh init chatbot --env prod --upgrade`
    to move the layer's repositories in `ext/` to the revisions it pins.
-3. **Install**: `./toolkit_manager.sh install erag --env prod`. Read the check lines it prints
+3. **Install**: `./toolkit_manager.sh install chatbot --env prod`. Read the check lines it prints
    first; a refusal changes nothing and names the fix.
-4. **Check** the result: `./toolkit_manager.sh validate erag --env prod`.
+4. **Check** the result: `./toolkit_manager.sh validate chatbot --env prod`.
 
 The [worked example](#worked-example-intel-chatbot-toolkit-300--310) below goes through these
 steps with real output.
@@ -31,7 +31,7 @@ Upgrade one layer at a time, bottom up — there is no single command that upgra
 ```bash
 ./toolkit_manager.sh install platform  --env prod
 ./toolkit_manager.sh install inference --env prod
-./toolkit_manager.sh install erag      --env prod
+./toolkit_manager.sh install chatbot   --env prod
 ```
 
 ---
@@ -95,8 +95,8 @@ To run anyway, add --force; the run is then recorded as forced.
 
 - `install <layer> --force` runs past every refusal. All checks still run; the deployment record and
   the upgrade report then carry `forced: true` and `forcedChecks: [<layer>/<check>, …]`.
-- `--only` narrows what is installed, never what is checked: `install erag --only` refuses the same
-  way `install erag` does.
+- `--only` narrows what is installed, never what is checked: `install chatbot --only` refuses the same
+  way `install chatbot` does.
 - With no Velero deployed there is no backup to find. `-e upgrade_without_velero=true` lets the
   upgrade run without a restore point; the line reads `blocking (gating, bypassed)` and the run is
   recorded as forced, as with `--force`. A cluster that does not answer while the backups are looked
@@ -176,10 +176,10 @@ beside its `components.yaml` (Intel® Chatbot Toolkit: `deployment/backup_profil
 own layers have none.
 
 ```bash
-./run_backup.sh backup  erag --env prod
-./run_backup.sh list    erag --env prod      # one line per backup; marks the one restore picks
-./run_backup.sh restore erag --env prod      # asks first; --force where there is no terminal
-./run_backup.sh restore erag --env prod --from <backup-name>
+./run_backup.sh backup  chatbot --env prod
+./run_backup.sh list    chatbot --env prod   # one line per backup; marks the one restore picks
+./run_backup.sh restore chatbot --env prod   # asks first; --force where there is no terminal
+./run_backup.sh restore chatbot --env prod --from <backup-name>
 ```
 
 `run_backup.sh` passes the env's configs and kubeconfig the way `toolkit_manager.sh` does, logs to
@@ -252,13 +252,13 @@ and users; its 3.0.0 record is in the solution's own shape.
 
 ```bash
 # 1. Back up with the installed (3.0.0) checkout
-./run_backup.sh backup erag --env prod
+./run_backup.sh backup chatbot --env prod
 
 # 2. Move the checkout to the new release
-./toolkit_manager.sh init erag --env prod --upgrade
+./toolkit_manager.sh init chatbot --env prod --upgrade
 
 # 3. Upgrade
-./toolkit_manager.sh install erag --env prod
+./toolkit_manager.sh install chatbot --env prod
 ```
 
 Step 3 prints, before anything changes (shortened: the `compatibility` and `config-tracking` lines

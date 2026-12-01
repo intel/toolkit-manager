@@ -245,7 +245,7 @@ To skip detection, set `cluster_distribution` in `global_config.yaml` to `opensh
 Create an environment and point it at the cluster. Use a kubeconfig whose context has `cluster-admin`.
 
 ```bash
-./toolkit_manager.sh init platform --env ocp     # init inference / init erag for the layers above
+./toolkit_manager.sh init platform --env ocp     # init inference / init chatbot for the layers above
 ```
 
 There is no OpenShift-specific configuration: the same `global_config.yaml` works on Kubernetes and OpenShift. In `env/ocp/global_config.yaml`, set only what describes this cluster:

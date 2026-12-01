@@ -37,11 +37,11 @@ infrastructure  →  platform  →  inference  →  erag / agent-toolkit (opt-in
 | `infrastructure` | `kubernetes`, `storage`; `kata_containers` (`kata_containers_enabled`); rack-scale only (`rack_scale_enabled`): `fabric_inventory`, `fabric_netplan`, `fabric_sysctl`, `fabric_bgp`, `fabric_validate` | `install` of any layer |
 | `platform` | `node_feature_discovery`, `nri_cpu_balloons`, `intel_gpu_plugin`, `cert_manager`, `istio`, `metallb`, `metrics_server`, `gateway` (alias `envoy_gateway`), `postgresql`, `keycloak`, `object_store`, `seaweedfs`, `observability`, `headlamp`; opt-in: `keda`, `velero`; rack-scale: `nvidia_gpu_operator`, `gpu_observability` | `install` of `platform` or any layer above |
 | `inference` | from inference-toolkit's `components.yaml`: `keycloak_config`, `envoy_ai_gateway`, `kserve`, `litellm`, `langfuse`, `llm_services`, `vllm_sr` (opt-in) | `install inference`, or a layer above it |
-| `erag` | from chatbot-toolkit's `components.yaml` (the `app_*` roles) | `install erag`, after `init erag` |
+| `erag` | from chatbot-toolkit's `components.yaml` (the `app_*` roles) | `install chatbot`, after `init chatbot` |
 | `agent-toolkit` | from agent-toolkit's `components.yaml` | `install agent-toolkit`, after `init agent-toolkit` |
 
 - **`install inference`** installs infrastructure + platform + inference (dependencies auto-pull)
-- **`install erag`** and **`install agent-toolkit`** must be explicitly targeted, after `init` of that layer
+- **`install chatbot`** and **`install agent-toolkit`** must be explicitly targeted, after `init` of that layer
 - Each component's `enabled:` expression decides whether it runs; for example `nri_cpu_balloons` runs only with `kubernetes_cpu_policy: nri-balloons` and `kubernetes_accelerator: cpu`. `./toolkit_manager.sh show` prints the merged list for your checkout.
 
 ---
@@ -270,7 +270,7 @@ Components are defined in `components.yaml` files (this repo + ext repos). Each 
 - `depends_on` (the components it needs; execution order within a layer comes from these, and the order in the file only breaks ties)
 - `enabled` (an expression; disabled components are skipped)
 
-The layers and their components are listed under [Layer Architecture](#layer-architecture). The `erag` and `agent-toolkit` layers must be explicitly targeted, after `init` of that layer. See [../../ext/chatbot-toolkit/docs/README.md](../../ext/chatbot-toolkit/docs/README.md) (exists after `init erag` clones the repo) for RAG-layer documentation.
+The layers and their components are listed under [Layer Architecture](#layer-architecture). The `erag` and `agent-toolkit` layers must be explicitly targeted, after `init` of that layer. See [../../ext/chatbot-toolkit/docs/README.md](../../ext/chatbot-toolkit/docs/README.md) (exists after `init chatbot` clones the repo) for RAG-layer documentation.
 
 Component resolution happens in `playbooks/includes/resolve_target.yaml`, through `filter_plugins/resolve_components.py`:
 1. A **layer** target pulls in the layers it depends on (`install`) or the layers that depend on it (`teardown`). `--only` turns that off.
@@ -549,10 +549,10 @@ All Toolkit Manager commands run from the repository root. Every flag is in the 
 ./toolkit_manager.sh init inference
 
 # Create environment with the Intel® Chatbot Toolkit solution
-./toolkit_manager.sh init erag --env myenv
+./toolkit_manager.sh init chatbot --env myenv
 
 # Create environment with a specific Intel® Chatbot Toolkit pipeline flavour
-./toolkit_manager.sh init erag --flavour docsum
+./toolkit_manager.sh init chatbot --flavour docsum
 
 # Show available layers and components
 ./toolkit_manager.sh show
@@ -570,7 +570,7 @@ All Toolkit Manager commands run from the repository root. Every flag is in the 
 ./toolkit_manager.sh install platform --env local
 
 # Install opt-in Intel® Chatbot Toolkit
-./toolkit_manager.sh install erag --env myenv
+./toolkit_manager.sh install chatbot --env myenv
 
 # Teardown everything (cluster included; asks first)
 ./toolkit_manager.sh teardown infrastructure --env local

@@ -96,7 +96,7 @@ Both flows assume the array side already exists. The installer creates nothing o
    and `env/prod/config.erag.yaml` from the default `chatqna` pipeline preset:
 
    ```bash
-   ./toolkit_manager.sh init erag --env prod
+   ./toolkit_manager.sh init chatbot --env prod
    ```
 
 3. In `env/prod/global_config.yaml`, the five Flow A values and `storage_backend`, plus
@@ -131,7 +131,7 @@ Both flows assume the array side already exists. The installer creates nothing o
    `infrastructure`, `platform` and `inference` first, in that order:
 
    ```bash
-   ./toolkit_manager.sh install erag --env prod
+   ./toolkit_manager.sh install chatbot --env prod
    ```
 
 ## What the integration provides
@@ -226,7 +226,7 @@ preflight runs `getent hosts` from each node and reports every unresolvable pair
 
 The array topology is the installer's concern; the credentials belong to the layer that
 consumes them. For the RAG side, see `docs/customize/object_store.md` in the Intel® Chatbot
-Toolkit repository (cloned to `ext/chatbot-toolkit/` by `init erag`).
+Toolkit repository (cloned to `ext/chatbot-toolkit/` by `init chatbot`).
 
 `ontap_s3_data_lif` is what activates the gateway's dedicated S3 listener and, together
 with the credentials, the reverse proxy in Intel® Chatbot Toolkit. `edp_rbac_enabled` must stay
@@ -285,7 +285,7 @@ component comes with it. This section covers what happens afterwards.
 Validate at the layer you deployed:
 
 ```bash
-./toolkit_manager.sh validate inference --env prod   # or: validate platform / validate erag
+./toolkit_manager.sh validate inference --env prod   # or: validate platform / validate chatbot
 ```
 
 A layer validation includes the storage checks, because `storage` is part of the
@@ -300,10 +300,10 @@ Teardown is also a layer operation, and it resolves **upward**: the target plus 
 layer that depends on it. So `teardown infrastructure` removes Intel® Chatbot Toolkit, the serving
 stack, the platform, the storage backend and then the cluster itself, in that order, and
 it asks for confirmation first because Kubespray reset destroys the cluster.
-Tearing down a single layer, for example `teardown erag`, leaves everything below it
+Tearing down a single layer, for example `teardown chatbot`, leaves everything below it
 running.
 
 ```bash
-./toolkit_manager.sh teardown erag --env prod             # just Intel® Chatbot Toolkit
+./toolkit_manager.sh teardown chatbot --env prod         # just Intel® Chatbot Toolkit
 ./toolkit_manager.sh teardown infrastructure --env prod   # everything, cluster included
 ```
