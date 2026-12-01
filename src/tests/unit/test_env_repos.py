@@ -55,10 +55,19 @@ def test_roles_and_registry_come_only_from_recorded_repos(tmp_path):
     assert names == ["c_chatbot-toolkit", "c_inference-toolkit"]
 
 
-def test_without_a_record_scope_every_clone_is_read(tmp_path):
+def test_env_repos_unset_reads_every_clone(tmp_path):
+    # show and direct playbook runs never call ensure_repos.
     setup(tmp_path, {}, {"inference-toolkit": "inference", "other": "x"})
     r = sh(tmp_path, "_merged_components | yq -r '.components[].name' | grep '^c_'")
     assert r.stdout.split() == ["c_inference-toolkit", "c_other"]
+
+
+def test_a_run_without_a_record_reads_no_clone(tmp_path):
+    setup(tmp_path, {}, {"inference-toolkit": "inference", "other": "x"})
+    (tmp_path / "env/e/.solutions.yaml").unlink()
+    r = sh(tmp_path, "ensure_repos inference; _merged_components | yq -r '.components[].name' | grep -c '^c_' || true")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.split() == ["0"]
 
 
 def test_record_on_a_moved_repo_names_the_init_that_fixes_it(tmp_path):
@@ -82,6 +91,7 @@ def moved_env(tmp_path):
     """An env provisioned from ext/old-name, whose manifest now clones the same commit into ext/new-name."""
     src = tmp_path / "src"
     (src / "roles").mkdir(parents=True)
+    (src / "roles/.keep").touch()  # git drops an empty roles/, and init re-clones without one
     (src / "components.yaml").write_text("layers: [{name: tk}]\ncomponents: []\n")
     (src / "config.yaml").write_text("x: 1\n")
     git = ["git", "-C", str(src), "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -111,6 +121,16 @@ def test_init_moves_the_record_and_repoints_only_this_envs_configs(moved_env, up
     assert (moved_env / "env/e/config.tk.yaml").read_text() == 'dir: "{{ playbook_dir }}/../ext/new-name/deployment"\n'
     assert (moved_env / "env/other/config.tk.yaml").read_text() == 'dir: "ext/old-name/x"\n'
     assert "repointed: env/e/config.tk.yaml  ext/old-name/ → ext/new-name/" in r.stdout
+
+
+def test_a_failed_repoint_keeps_the_old_record_so_init_retries(moved_env):
+    fail = 'sed() { [[ "$*" == *ext/old-name* ]] && return 1; command sed "$@"; }; '
+    r = sh(moved_env, fail + "INIT_LAYER=tk INIT_FLAVOUR= INIT_UPGRADE=true; init")
+    assert r.returncode != 0
+    assert yaml.safe_load((moved_env / "env/e/.solutions.yaml").read_text())["layers"][0]["repo"] == "old-name"
+    r = sh(moved_env, "INIT_LAYER=tk INIT_FLAVOUR= INIT_UPGRADE=true; init")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "ext/new-name/deployment" in (moved_env / "env/e/config.tk.yaml").read_text()
 
 
 @pytest.mark.parametrize("env_repos, want", [

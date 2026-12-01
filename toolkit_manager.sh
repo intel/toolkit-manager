@@ -42,8 +42,6 @@ REPOS_DIR="${CONFIG_DIR}/repos"
 REPOS_GLOB="${REPOS_DIR}/repos.*.yaml"
 
 EXT_DIR="${SCRIPT_DIR}/ext"
-# ext/ repos a run reads, comma-separated: the env record's, set by ensure_repos.
-# Unset (show, init) means all of ext/. Preflight gets the same value as _env_repos.
 unset ENV_REPOS
 VENV="${SCRIPT_DIR}/.venv"
 ENV_ROOT="${SCRIPT_DIR}/env"
@@ -266,10 +264,10 @@ EOF
 # _ext_manifests — every components.yaml in the ext/ repos ENV_REPOS names, NUL-separated.
 _ext_manifests() {
     [[ -d "$EXT_DIR" ]] || return 0
-    local -a roots=("$EXT_DIR")
+    local -a roots=("$EXT_DIR") names r
     if [[ -v ENV_REPOS ]]; then
-        IFS=, read -ra roots <<< "$ENV_REPOS"
-        roots=(${roots[@]+"${roots[@]/#/${EXT_DIR}/}"})
+        IFS=, read -ra names <<< "$ENV_REPOS"
+        roots=(); for r in ${names[@]+"${names[@]}"}; do roots+=("${EXT_DIR}/$r"); done
     fi
     [[ ${#roots[@]} -gt 0 ]] || return 0
     find -L "${roots[@]}" -name components.yaml -type f -not -path '*/\.git/*' -print0 2>/dev/null | sort -z
@@ -704,9 +702,6 @@ _manifest_dest() {
     done | awk 'NF && !n++'
 }
 
-# _ext_roles_dirs — roles/ beside every ext components.yaml. Same discovery as
-# _merged_components (and as preflight), so the roles path and the merged registry
-# cannot disagree: a component in the plan always has a findable role.
 _ext_roles_dirs() {
     local m d
     while IFS= read -r -d '' m; do
@@ -1016,7 +1011,7 @@ _init_reconcile_pins() {
     done
 }
 
-# _init_move_repo_paths <sol> < "<layer>|<previous repo>" lines — a layer the record now
+# _init_move_repo_paths <new record> < "<layer>|<previous repo>" lines — a layer the record now
 # names under a new ext/ dir: repoint this env's configs from ext/<old>/ to ext/<new>/.
 # They arrive as extra vars, so a stale path there can't be overridden.
 _init_move_repo_paths() {
@@ -1251,8 +1246,9 @@ init() {
     done < <(manifest_rows "$mf")
 
     local prev_repos; prev_repos=$([[ -f "$sol" ]] && yq -r '.layers[] | .name + "|" + (.repo // "")' "$sol" 2>/dev/null || true)
+    # Repoint before the record moves: a failed sed keeps the old record, so re-running init retries.
+    _init_move_repo_paths "$sol_new" <<< "$prev_repos"
     mv "$sol_new" "$sol"
-    _init_move_repo_paths "$sol" <<< "$prev_repos"
     ok "init: done."
     info "  Configure  ${ENV_DIR}/global_config.yaml  (see README.md § Configuration Reference)"
     [[ -f "${ENV_DIR}/models.yaml" ]] \
