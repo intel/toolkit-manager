@@ -42,6 +42,9 @@ REPOS_DIR="${CONFIG_DIR}/repos"
 REPOS_GLOB="${REPOS_DIR}/repos.*.yaml"
 
 EXT_DIR="${SCRIPT_DIR}/ext"
+# ext/ repos a run reads, comma-separated: the env record's, set by ensure_repos.
+# Unset (show, init) means all of ext/. Preflight gets the same value as _env_repos.
+unset ENV_REPOS
 VENV="${SCRIPT_DIR}/.venv"
 ENV_ROOT="${SCRIPT_DIR}/env"
 # Per-env provisioning record, written by init. See docs/reference/adding-solutions.md.
@@ -169,7 +172,9 @@ usage() {
                            configs/repos/repos.<layer>.yaml at its pinned rev
                            and seeds a config.<layer>.yaml for each. --flavour
                            selects a pipeline preset (from pipelines/). Records
-                           what it provisioned in env/<env>/.solutions.yaml.
+                           what it provisioned in env/<env>/.solutions.yaml, and
+                           repoints the env's configs at a repo now cloned under
+                           a new ext/ name.
     show                   print available layers/components
     install   <target>     provision a layer or component into env/<env>/
     teardown  <target>     remove a layer or component
@@ -191,8 +196,8 @@ usage() {
     --env <name>           env directory under env/<name>/ (default: local)
     --flavour <name>       (init) pipeline preset for the layer being inited
     --upgrade              (init) move already-cloned ext/ repos onto the revs the
-                           manifests pin now. Refuses on local changes; never
-                           rewrites your configs, only reports what changed.
+                           manifests pin now. Refuses on local changes; only
+                           reports what changed in your configs.
     --only                 skip dep auto-pull; run target alone
     --force                skip the confirmation prompt (required in CI, where there
                            is no terminal to answer it); on install, also run past
@@ -258,12 +263,22 @@ EOF
 
 # A leading underscore marks a helper used only inside its own section; anything
 # without one is called across sections or dispatched from main.
-# Print the merged components.yaml from Toolkit Manager + every ext repo
+# _ext_manifests — every components.yaml in the ext/ repos ENV_REPOS names, NUL-separated.
+_ext_manifests() {
+    [[ -d "$EXT_DIR" ]] || return 0
+    local -a roots=("$EXT_DIR")
+    if [[ -v ENV_REPOS ]]; then
+        IFS=, read -ra roots <<< "$ENV_REPOS"
+        roots=(${roots[@]+"${roots[@]/#/${EXT_DIR}/}"})
+    fi
+    [[ ${#roots[@]} -gt 0 ]] || return 0
+    find -L "${roots[@]}" -name components.yaml -type f -not -path '*/\.git/*' -print0 2>/dev/null | sort -z
+}
+
+# Print the merged components.yaml from Toolkit Manager + the ext repos in scope
 _merged_components() {
     local files=("$COMPONENTS")
-    [[ -d "$EXT_DIR" ]] && while IFS= read -r -d '' f; do files+=("$f"); done < \
-        <(find -L "$EXT_DIR" -name components.yaml -type f \
-                -not -path '*/\.git/*' -print0 2>/dev/null | sort -z)
+    while IFS= read -r -d '' f; do files+=("$f"); done < <(_ext_manifests)
     # Surface a malformed ext components.yaml instead of emitting an empty table.
     yq eval-all '. as $i ireduce ({}; . *+ $i)' "${files[@]}" \
         || warn "failed to merge components.yaml (malformed ext file? files: ${files[*]})"
@@ -679,17 +694,25 @@ solution_layers() {
     yq -r '.layers[].name' "$f" 2>/dev/null || true
 }
 
+# _manifest_dest <layer> — the ext/ dir this release's manifests clone the layer into.
+# awk reads to the end: closing the pipe early would SIGPIPE yq, and pipefail reports it.
+_manifest_dest() {
+    local f
+    for f in $REPOS_GLOB; do
+        [[ -e "$f" ]] || continue
+        L="$1" yq -r '.repos[] | select(.layer == strenv(L)) | .dest // ""' "$f" 2>/dev/null
+    done | awk 'NF && !n++'
+}
+
 # _ext_roles_dirs — roles/ beside every ext components.yaml. Same discovery as
 # _merged_components (and as preflight), so the roles path and the merged registry
 # cannot disagree: a component in the plan always has a findable role.
 _ext_roles_dirs() {
-    [[ -d "$EXT_DIR" ]] || return 0
     local m d
     while IFS= read -r -d '' m; do
         d="$(dirname "$m")/roles"
         [[ -d "$d" ]] && printf '%s\n' "$d"
-    done < <(find -L "$EXT_DIR" -name components.yaml -type f \
-                  -not -path '*/\.git/*' -print0 2>/dev/null | sort -z)
+    done < <(_ext_manifests)
     return 0
 }
 
@@ -806,20 +829,16 @@ report_config_delta() {
 # ensure_repos <target> [--clone] — make sure ext/ holds what the run needs, then
 # build ANSIBLE_ROLES_PATH.
 #   init (--clone):  clone whatever the target's manifest lists, at its pinned rev.
-#   otherwise:       nothing is cloned — only init may mutate ext/. A repo this env
-#                    was provisioned with but that is gone is fatal for a layer
-#                    target that owns a manifest, a warning otherwise.
+#   otherwise:       nothing is cloned — only init may mutate ext/. Only the repos this
+#                    env's record names are read (ENV_REPOS). A recorded repo the
+#                    manifests now clone elsewhere is fatal. One that is gone is fatal
+#                    for a layer target that owns a manifest, a warning otherwise.
 ensure_repos() {
     local target="${1:-}" mode="${2:-}"
-    local roles="${SCRIPT_DIR}/roles" old
-    # Pre-2.0 ext/ names: a clone left there loads beside the new one and its roles shadow the new roles.
-    for old in enterprise.ai-inference enterprise.ai-erag enterprise.agent-toolkit; do
-        [[ -d "${EXT_DIR}/${old}" ]] \
-            && err "ext/${old} is a pre-2.0 clone; its toolkit now lives under a new ext/ name. Delete ext/${old} (keep anything unpushed first), then re-run:  ${INSTALLER_CMD} init <layer>"
-    done
+    local roles="${SCRIPT_DIR}/roles"
     command -v yq &>/dev/null || { export ANSIBLE_ROLES_PATH="$roles"; return 0; }
 
-    local layer_name url dest rev subdir _cfgdir _flav _catalog repo roles_dir
+    local layer_name url dest rev subdir _cfgdir _flav _catalog repo roles_dir seeded_by want
     if [[ "$mode" == "--clone" ]]; then
         local mf; mf=$(require_layer "$target")
         while IFS='|' read -r layer_name url dest rev subdir _cfgdir _flav _catalog; do
@@ -833,12 +852,18 @@ ensure_repos() {
     else
         local fatal; fatal=$(layer_manifest "$target")
         local f; f=$(solutions_file "$ENV_NAME")
-        while IFS='|' read -r layer_name dest; do
-            [[ -z "$dest" || -d "${EXT_DIR}/${dest}" ]] && continue
+        while IFS='|' read -r layer_name dest seeded_by; do
+            [[ -z "$dest" ]] && continue
+            seeded_by="${seeded_by:-$layer_name}"
+            want=$(_manifest_dest "$layer_name")
+            [[ -z "$want" || "$want" == "$dest" ]] \
+                || err "env/${ENV_NAME} was provisioned with ext/${dest} for layer '${layer_name}', but this release clones it into ext/${want}. Run:  ${INSTALLER_CMD} init ${seeded_by} --upgrade --env ${ENV_NAME}"
+            [[ -d "${EXT_DIR}/${dest}" ]] && continue
             [[ -n "$fatal" ]] \
-                && err "Layer '${target}' needs ext/${dest} but it is not cloned. Run:  ${INSTALLER_CMD} init ${target} --env ${ENV_NAME}"
+                && err "Layer '${target}' needs ext/${dest} but it is not cloned. Run:  ${INSTALLER_CMD} init ${seeded_by} --env ${ENV_NAME}"
             warn "env/${ENV_NAME} was provisioned with ext/${dest} but it is not on disk — layer '${layer_name}' will fail if the plan reaches it."
-        done < <([[ -f "$f" ]] && yq -r '.layers[] | [(.name // ""), (.repo // "")] | join("|")' "$f" 2>/dev/null)
+        done < <([[ -f "$f" ]] && yq -r '.layers[] | [(.name // ""), (.repo // ""), (.seeded_by // "")] | join("|")' "$f" 2>/dev/null)
+        ENV_REPOS=$([[ -f "$f" ]] && yq -r '[.layers[].repo | select(. != null and . != "")] | unique | join(",")' "$f" 2>/dev/null || true)
     fi
 
     # Roles live beside components.yaml, so this is the same discovery preflight does.
@@ -988,6 +1013,21 @@ _init_reconcile_pins() {
     local pair
     for pair in ${repin[@]+"${repin[@]}"}; do
         repin_repo "${pair%%|*}" "${pair#*|}"
+    done
+}
+
+# _init_move_repo_paths <sol> < "<layer>|<previous repo>" lines — a layer the record now
+# names under a new ext/ dir: repoint this env's configs from ext/<old>/ to ext/<new>/.
+# They arrive as extra vars, so a stale path there can't be overridden.
+_init_move_repo_paths() {
+    local sol="$1" layer_name old new f
+    while IFS='|' read -r layer_name old; do
+        new=$(_solutions_get "$sol" "$layer_name" repo)
+        [[ -n "$old" && -n "$new" && "$old" != "$new" ]] || continue
+        while IFS= read -r -d '' f; do
+            sed -i "s#ext/${old//./\\.}/#ext/${new}/#g" "$f"
+            ok "  repointed: env/${f#${ENV_ROOT}/}  ext/${old}/ → ext/${new}/"
+        done < <(grep -lZF -- "ext/${old}/" "$ENV_DIR"/*.yaml 2>/dev/null)
     done
 }
 
@@ -1210,7 +1250,9 @@ init() {
         _init_seed_layer "$row" "$name" "$layer" "$flavour" "$upgrade" "$sol" "$sol_new"
     done < <(manifest_rows "$mf")
 
+    local prev_repos; prev_repos=$([[ -f "$sol" ]] && yq -r '.layers[] | .name + "|" + (.repo // "")' "$sol" 2>/dev/null || true)
     mv "$sol_new" "$sol"
+    _init_move_repo_paths "$sol" <<< "$prev_repos"
     ok "init: done."
     info "  Configure  ${ENV_DIR}/global_config.yaml  (see README.md § Configuration Reference)"
     [[ -f "${ENV_DIR}/models.yaml" ]] \
@@ -2068,6 +2110,7 @@ playbook_vars() {
             [[ -n "$_env_cfg" ]] && vars+=(-e "@$_env_cfg")
         done <<< "$_sol_cfgs"
         vars+=(-e "_env_layers=$(solution_layers | paste -sd, -)")
+        [[ -v ENV_REPOS ]] && vars+=(-e "_env_repos=${ENV_REPOS}")
     fi
     [[ -f "$GLOBAL_CONFIG" ]] && vars+=(-e "@$GLOBAL_CONFIG")
     # Only load nodes.yaml if it has actual YAML content (all-comments = null → Ansible rejects it)
@@ -2165,15 +2208,16 @@ main() {
 
     ensure_env_dir   "$ENV_NAME"
     ensure_repos "$TARGET"
-    # After ensure_repos, so ext/ components are discoverable; before the venv and sudo
-    # work, which a typo should not have to pay for.
-    [[ -z "$TARGET" ]] || _target_exists "$TARGET" \
-        || err "Unknown target '${TARGET}'. Layers: $(known_layers | tr '\n' ' ')— run '${INSTALLER_CMD} show' for components."
     # A solution layer (one with a manifest) must also be one this env was inited for.
+    # Before the target check: the registry only holds this env's repos.
     if [[ -n "$(layer_manifest "$TARGET")" ]] \
        && ! grep -qxF -- "$TARGET" <<< "$(solution_layers)"; then
         err "env/${ENV_NAME} was not provisioned for layer '${TARGET}'. Run:  ${INSTALLER_CMD} init ${TARGET} --env ${ENV_NAME}"
     fi
+    # After ensure_repos, so ext/ components are discoverable; before the venv and sudo
+    # work, which a typo should not have to pay for.
+    [[ -z "$TARGET" ]] || _target_exists "$TARGET" \
+        || err "Unknown target '${TARGET}'. Layers: $(known_layers | tr '\n' ' ')— run '${INSTALLER_CMD} show' for components."
     ensure_deps
     ensure_sudo
     resolve_inventory
