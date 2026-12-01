@@ -20,14 +20,14 @@ from backup_layer import (  # noqa: E402
 
 LAYERS = ["infrastructure", "platform", "inference", "erag"]
 LAYER_DIRS = {
-    "inference": "/repo/ext/enterprise.ai-inference",
-    "erag": "/repo/ext/enterprise.ai-erag/deployment",
+    "inference": "/repo/ext/inference-toolkit",
+    "erag": "/repo/ext/chatbot-toolkit/deployment",
 }
 
 
 def test_profile_sits_beside_the_layers_components_yaml():
-    assert backup_profile_path("erag", LAYER_DIRS) == "/repo/ext/enterprise.ai-erag/deployment/backup_profile.yaml"
-    assert backup_profile_path("inference", LAYER_DIRS) == "/repo/ext/enterprise.ai-inference/backup_profile.yaml"
+    assert backup_profile_path("erag", LAYER_DIRS) == "/repo/ext/chatbot-toolkit/deployment/backup_profile.yaml"
+    assert backup_profile_path("inference", LAYER_DIRS) == "/repo/ext/inference-toolkit/backup_profile.yaml"
 
 
 @pytest.mark.parametrize("layer", ["platform", "infrastructure", "nosuch"])

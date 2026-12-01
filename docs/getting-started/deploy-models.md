@@ -176,7 +176,7 @@ for minting, listing, and revoking keys.
 Uses the inference gateway: one host, `inference.<domain>`, for every model. The helper script gets a token (client credentials flow) and finds the gateway for you:
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 # Exports: TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL
 
 # Call the model (the "model" field picks the model)

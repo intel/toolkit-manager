@@ -660,7 +660,7 @@ When `auth_type=jwt` (the default), API clients authenticate with Keycloak token
 **Quick method — use the helper script:**
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 # Exports: TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL
 # Finds the gateway IP, Keycloak domain, and client credentials in the cluster
 ```
@@ -826,7 +826,7 @@ curl -s --cacert "$CA" --noproxy '*' \
 **Or use the built-in helper to get token + gateway details in one step:**
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 # Exports: TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL
 ```
 
@@ -877,7 +877,7 @@ import os
 from openai import OpenAI
 
 # GATEWAY_URL and TOKEN are set by the helper script
-# source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+# source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 client = OpenAI(
     base_url=os.environ["GATEWAY_URL"] + "/v1",   # https://inference.<domain>/v1
     api_key=os.environ["TOKEN"],
@@ -925,13 +925,13 @@ print(response.choices[0].message.content)
 **Keycloak — re-source the helper to get a fresh token:**
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 ```
 
 **For longer sessions** (e.g. 1 hour):
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh --lifespan 3600
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh --lifespan 3600
 ```
 
 ---

@@ -85,7 +85,7 @@ The installer deploys in layers, each building on the previous:
 | **inference** | KServe, Envoy AI Gateway, LLM services (model serving) | Model serving |
 | **erag** | models, APISIX, vector DBs, NATS, fingerprint, HPA, pipelines, EDP (document ingestion), MCP gateway, chat history, UI | RAG application |
 
-The **erag** layer is opt-in — it lives in `ext/enterprise.ai-erag/deployment/components.yaml` and only appears in the
+The **erag** layer is opt-in — it lives in `ext/chatbot-toolkit/deployment/components.yaml` and only appears in the
 registry once the env was initialized with `init erag`.
 
 ### Layer-Level Install and Teardown
@@ -127,7 +127,7 @@ You can also target individual components directly — component resolving trave
 ### Pipeline Flavours (`init --flavour`)
 
 A flavour is the preset `init` seeds `config.<layer>.yaml` from. For `erag` they are the
-directories under `ext/enterprise.ai-erag/deployment/pipelines/` — `chatqna` (the default),
+directories under `ext/chatbot-toolkit/deployment/pipelines/` — `chatqna` (the default),
 `chatqna_intel_gpu`, `docsum`, `translation`, `audioqna`, `pl_chatqna`:
 
 ```bash
@@ -214,7 +214,7 @@ The `env/<name>/` directory is the single source of truth for an environment. Ev
 | `global_config.yaml` | Domain, TLS, proxy, component toggles |
 | `config.erag.yaml` | RAG-specific: registry, models, feature flags, pipeline config (seeded from a flavour) |
 | `config.inference.yaml` | Inference: KServe, CPU policy, model serving, API auth (`auth_type`), LiteLLM/Langfuse |
-| `models.yaml` | Model catalog, seeded from `ext/enterprise.ai-inference/model_manager/models.yaml` |
+| `models.yaml` | Model catalog, seeded from `ext/inference-toolkit/model_manager/models.yaml` |
 | `nodes.yaml` | Node definitions for remote deployments |
 | `inventory/hosts.yaml` | Kubespray-compatible inventory (auto-generated or manual) |
 | `kubeconfig.yaml` | Cluster kubeconfig written after k8s install — point `KUBECONFIG` here |

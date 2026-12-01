@@ -11,8 +11,8 @@
 
 repos:
   - layer: "inference"
-    url: "https://github.com/intel/enterprise-inference"
-    dest: "enterprise.ai-inference"
+    url: "https://github.com/intel/inference-toolkit"
+    dest: "inference-toolkit"
     rev: "main"
     deployment_subdir: ""
     config_dir: ""
@@ -20,8 +20,8 @@ repos:
     model_catalog: "model_manager/models.yaml"
 
   - layer: "erag"
-    url: "https://github.com/intel/enterprise-rag"
-    dest: "enterprise.ai-erag"
+    url: "https://github.com/intel/chatbot-toolkit"
+    dest: "chatbot-toolkit"
     rev: "main"
     deployment_subdir: "deployment"
     config_dir: "pipelines"
