@@ -151,7 +151,7 @@ either can be used without the other:
    the in-cluster SeaweedFS. Because the object-store data LIF sits on the storage
    network and browsers upload straight to the presigned URL they are handed, the
    endpoint is published through the platform Envoy Gateway as a reverse proxy. The
-   proxy objects are owned by Intel® Chatbot Toolkit (`ext/enterprise.ai-erag`, role `app_edp`);
+   proxy objects are owned by Intel® Chatbot Toolkit (`ext/chatbot-toolkit`, role `app_edp`);
    the dedicated gateway listener (`https-s3`, host `s3.<base_domain_name>`) that makes
    SigV4 signatures survive the hop is owned by `roles/gateway`.
 
@@ -226,7 +226,7 @@ preflight runs `getent hosts` from each node and reports every unresolvable pair
 
 The array topology is the installer's concern; the credentials belong to the layer that
 consumes them. For the RAG side, see `docs/customize/object_store.md` in the Intel® Chatbot
-Toolkit repository (cloned to `ext/enterprise.ai-erag/` by `init erag`).
+Toolkit repository (cloned to `ext/chatbot-toolkit/` by `init erag`).
 
 `ontap_s3_data_lif` is what activates the gateway's dedicated S3 listener and, together
 with the credentials, the reverse proxy in Intel® Chatbot Toolkit. `edp_rbac_enabled` must stay

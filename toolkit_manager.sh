@@ -811,7 +811,12 @@ report_config_delta() {
 #                    target that owns a manifest, a warning otherwise.
 ensure_repos() {
     local target="${1:-}" mode="${2:-}"
-    local roles="${SCRIPT_DIR}/roles"
+    local roles="${SCRIPT_DIR}/roles" old
+    # Pre-2.0 ext/ names: a clone left there loads beside the new one and its roles shadow the new roles.
+    for old in enterprise.ai-inference enterprise.ai-erag enterprise.agent-toolkit; do
+        [[ -d "${EXT_DIR}/${old}" ]] \
+            && err "ext/${old} is a pre-2.0 clone; its toolkit now lives under a new ext/ name. Delete ext/${old} (keep anything unpushed first), then re-run:  ${INSTALLER_CMD} init <layer>"
+    done
     command -v yq &>/dev/null || { export ANSIBLE_ROLES_PATH="$roles"; return 0; }
 
     local layer_name url dest rev subdir _cfgdir _flav _catalog repo roles_dir

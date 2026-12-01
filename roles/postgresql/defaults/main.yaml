@@ -31,7 +31,7 @@ postgresql_databases:
   - name: keycloak
     user: keycloak
   # Inference add-ons, created only when enabled. Foreign vars (canonical owner:
-  # enterprise-inference config.inference.yaml): auth_type, litellm_enabled,
+  # inference-toolkit config.inference.yaml): auth_type, litellm_enabled,
   # langfuse_enabled. Keep in step with the litellm/langfuse gates in its components.yaml.
   - name: litellm
     user: litellm

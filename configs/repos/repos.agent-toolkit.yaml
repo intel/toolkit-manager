@@ -8,7 +8,7 @@
 repos:
   - layer: "inference"
     url: "https://github.com/intel/inference-toolkit"
-    dest: "enterprise.ai-inference"
+    dest: "inference-toolkit"
     rev: "8389f47f94403fd682dcd90e02ed5cc25e6eef18" # v1.2.0-rc.1
     deployment_subdir: ""
     config_dir: ""
@@ -16,8 +16,8 @@ repos:
     model_catalog: "model_manager/models.yaml"
 
   - layer: "agent-toolkit"
-    url: "https://github.com/intel/enterprise-agent-toolkit"
-    dest: "enterprise.agent-toolkit"
+    url: "https://github.com/intel/agent-toolkit"
+    dest: "agent-toolkit"
     rev: "b3a29592ff6cb0dbc3adce0de8b334964db38e27"
     deployment_subdir: ""
     config_dir: ""
