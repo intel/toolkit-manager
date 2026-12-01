@@ -3,7 +3,7 @@
 # Keycloak Role Defaults
 # =============================================================================
 
-keycloak_version: "26.6.0"
+keycloak_version: "26.8.2"
 keycloak_namespace: "keycloak"
 keycloak_wait_timeout: "300s"
 
