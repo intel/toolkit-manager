@@ -175,43 +175,6 @@
     msg: "PostgreSQL cluster '{{ postgresql_cluster_name }}' already exists — skipping."
   when: (_pg_cluster_existing.resources | default([]) | length) > 0
 
-# A re-install moves a running cluster to the pinned image (CNPG rolls the instances); same major only.
-- name: "postgresql | Move the running cluster to the pinned image"
-  vars:
-    _pg_cur_image: "{{ (_pg_cluster_existing.resources | first).spec.imageName | default('') }}"
-  when:
-    - (_pg_cluster_existing.resources | default([]) | length) > 0
-    - _pg_cur_image != postgresql_image
-    - (_pg_cur_image.split(':')[-1] | regex_search('^[0-9]+')) == (postgresql_image.split(':')[-1] | regex_search('^[0-9]+'))
-  block:
-    - name: "postgresql | Update the running cluster's image"
-      kubernetes.core.k8s:
-        state: patched
-        api_version: postgresql.cnpg.io/v1
-        kind: Cluster
-        name: "{{ postgresql_cluster_name }}"
-        namespace: "{{ postgresql_namespace }}"
-        definition:
-          spec:
-            imageName: "{{ postgresql_image }}"
-
-    # CNPG restarts the primary after clients drain; provisioning must reach the new pod.
-    - name: "postgresql | Wait for the primary on the pinned image"
-      kubernetes.core.k8s_info:
-        kind: Pod
-        namespace: "{{ postgresql_namespace }}"
-        label_selectors:
-          - "cnpg.io/cluster={{ postgresql_cluster_name }}"
-          - "cnpg.io/instanceRole=primary"
-      register: _pg_primary
-      until: >-
-        (_pg_primary.resources | length) > 0
-        and (_pg_primary.resources | first).metadata.deletionTimestamp is not defined
-        and ((_pg_primary.resources | first).spec.containers | selectattr('name', 'eq', 'postgres') | map(attribute='image') | first) == postgresql_image
-        and ((_pg_primary.resources | first).status.containerStatuses | default([]) | selectattr('name', 'eq', 'postgres') | map(attribute='ready') | first | default(false))
-      retries: 90
-      delay: 10
-
 - name: "postgresql | Deploy Cluster"
   when: (_pg_cluster_existing.resources | default([]) | length) == 0
   block:

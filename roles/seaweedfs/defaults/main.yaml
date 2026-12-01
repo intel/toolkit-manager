@@ -26,7 +26,7 @@ seaweedfs_release_name: "telemetry"
 seaweedfs_helm_repo: "https://seaweedfs.github.io/seaweedfs/helm"
 
 # ── Chart version ─────────────────────────────────────────────────────────────
-# seaweedfs 4.37.0 → SeaweedFS app 4.37
+# seaweedfs 4.54.0 → SeaweedFS app 4.54
 seaweedfs_chart_version: "4.54.0"
 
 # ── Storage ───────────────────────────────────────────────────────────────────

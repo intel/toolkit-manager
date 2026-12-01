@@ -24,9 +24,9 @@ observability_otel_helm_repo: "https://open-telemetry.github.io/opentelemetry-he
 # kube-prometheus-stack 85.3.3  → Prometheus Operator v0.90.1, Prometheus v3.11.3,
 #                                 Alertmanager v0.32.1, Grafana 13.0.1-security-01
 observability_kube_prometheus_stack_version: "85.3.3"
-# Loki 6.55.0 → Loki app 3.6.7
+# Loki chart 6.55.0 (image tag below)
 observability_loki_version: "6.55.0"
-# Tempo 1.24.4 → Tempo app 2.9.0
+# Tempo chart 1.24.4 (image tag below)
 observability_tempo_version: "1.24.4"
 # The chart (1.24.4) default config with opencensus omitted from the receivers; keep in step on chart bumps.
 _obs_tempo_config: !unsafe |
@@ -75,15 +75,16 @@ _obs_tempo_config: !unsafe |
     traces_storage:
       path: {{ .Values.tempo.metricsGenerator.traces_storage.path | quote }}
     {{- end }}
-# OpenTelemetry Collector 0.153.0 → otelcol app 0.151.0
+# OpenTelemetry Collector chart 0.153.0 (image tag below)
 observability_otel_collector_version: "0.153.0"
 # Prometheus Adapter 4.11.0
 observability_prometheus_adapter_version: "4.11.0"
-# Image tags newer than the charts' defaults: same release lines, CVE fixes.
+# Newer than the charts' default images, for CVE fixes.
 observability_grafana_image_tag: "13.0.14"
 observability_sidecar_image_tag: "2.14.3"         # k8s-sidecar for Grafana and Loki
 observability_loki_image_tag: "3.6.23"            # Loki and its canary
 observability_tempo_image_tag: "2.9.5"
+observability_otel_collector_image_tag: "0.166.0"
 
 # ── Grafana ───────────────────────────────────────────────────────────────────
 observability_grafana_admin_user: "admin"

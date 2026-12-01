@@ -20,7 +20,7 @@ service:
 
 image:
   repository: otel/opentelemetry-collector-contrib
-  tag: "0.166.0"
+  tag: "{{ observability_otel_collector_image_tag }}"
 
 affinity: {{ _platform_affinity | default({}) | to_json }}
 
