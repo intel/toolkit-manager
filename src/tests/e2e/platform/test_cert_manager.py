@@ -6,7 +6,7 @@
 import allure
 import kr8s
 
-from k8s_helper import assert_deployment_ready
+from k8s_helper import assert_deployment_ready, get_one
 
 NAMESPACE = "cert-manager"
 
@@ -21,3 +21,10 @@ def test_cert_manager_installed():
 @allure.testcase("DSPTV-T399")
 def test_cert_manager_webhook_ready():
     assert_deployment_ready(NAMESPACE, "cert-manager-webhook")
+
+
+def test_cert_manager_out_of_mesh():
+    labels = get_one("namespaces", NAMESPACE).labels
+    assert "istio.io/dataplane-mode" not in labels, (
+        "cert-manager is in the mesh: it renews istiod's certificate, so the mesh "
+        "cannot recover after an outage longer than that certificate's 1 h")
