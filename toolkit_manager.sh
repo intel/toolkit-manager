@@ -1952,8 +1952,7 @@ _opt_value() {
         || err "$1 requires a value (got '${2:-<nothing>}')."
 }
 
-# _layer_name <name> — new product names resolve to the layer's internal name, which
-# env records, configs and labels keep, so existing envs work unchanged.
+# _layer_name <name> — new product names map to the internal layer name existing envs keep.
 _layer_name() {
     case "$1" in
         chatbot|chatbot-toolkit) echo erag ;;
@@ -2019,7 +2018,8 @@ parse_args() {
             --skip)          [[ "$ACTION" =~ ^(add-node|remove-node)$ ]] \
                                  && err "--skip does not apply to add-node/remove-node."
                              _opt_value --skip "${2:-}"
-                             local _n; for _n in ${2//,/ }; do SKIP+="${SKIP:+,}$(_layer_name "$_n")"; done
+                             local -a _names; IFS=, read -ra _names <<< "$2"; SKIP=""
+                             local _n; for _n in "${_names[@]}"; do SKIP+="${SKIP:+,}$(_layer_name "$_n")"; done
                              shift 2 ;;
             --dry-run)       [[ "$ACTION" =~ ^(add-node|remove-node)$ ]] \
                                  || err "--dry-run applies to add-node/remove-node only."

@@ -121,3 +121,10 @@ def test_installer_hints_name_the_installer(tree):
     proc, argv = run(tree, "backup", "platform", "--env", "t")
     assert proc.returncode != 0 and argv is None
     assert "./toolkit_manager.sh init" in proc.stderr
+
+
+@pytest.mark.parametrize("name", ["chatbot", "chatbot-toolkit"])
+def test_backup_chatbot_targets_erag(tree, name):
+    proc, argv = run(tree, "backup", name, "--env", "t")
+    assert proc.returncode == 0, proc.stderr
+    assert "target=erag" in extra_vars(argv)

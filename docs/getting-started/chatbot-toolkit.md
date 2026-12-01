@@ -21,16 +21,16 @@ git clone https://github.com/intel/toolkit-manager.git
 cd toolkit-manager
 
 ./toolkit_manager.sh configure            # 1. one-time machine prep; answer y
-./toolkit_manager.sh init chatbot         # 2. create env/local/ for erag and its dependencies
+./toolkit_manager.sh init chatbot         # 2. create env/local/ for chatbot and its dependencies
 vim env/local/global_config.yaml          # 3. optional: base_domain_name, proxy
 
-./toolkit_manager.sh install chatbot      # 4. install everything up to erag
+./toolkit_manager.sh install chatbot      # 4. install everything up to chatbot
 ```
 
 1. `configure` installs Python 3.11+, `yq`, `kubectl` and `helm` with `sudo`, after you confirm.
 2. `init chatbot` clones the inference and Chatbot Toolkit repositories into `ext/` and creates the settings files under `env/local/`.
 3. The defaults work as they are; the domain is `inteltoolkits.ai` unless you change it.
-4. `install chatbot` builds the cluster and installs infrastructure, platform, inference and erag. It ends with an `INSTALLATION COMPLETE` banner.
+4. `install chatbot` builds the cluster and installs infrastructure, platform, inference and chatbot. It ends with an `INSTALLATION COMPLETE` banner.
 
 > [!Note]
 > `--env local` is the default — if your environment is named `local` you can omit it from all commands.
@@ -63,7 +63,7 @@ Log in with **erag-admin** and that password. The same credentials, plus the `er
 ## Teardown
 
 ```bash
-# Remove erag layer only (keeps cluster, platform and inference intact)
+# Remove chatbot layer only (keeps cluster, platform and inference intact)
 ./toolkit_manager.sh teardown chatbot
 
 # Remove the cluster (and everything on it)
@@ -93,13 +93,13 @@ registry once the env was initialized with `init chatbot`.
 You don't have to deploy everything at once. Target individual layers:
 
 ```bash
-# Install up to inference (skip erag) — deps are pulled in automatically
+# Install up to inference (skip chatbot) — deps are pulled in automatically
 ./toolkit_manager.sh install inference
 
-# Add erag later
+# Add chatbot later
 ./toolkit_manager.sh install chatbot
 
-# Tear down only erag
+# Tear down only chatbot
 ./toolkit_manager.sh teardown chatbot
 
 # Tear down inference (removes models, KServe) but keep platform
