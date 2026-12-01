@@ -7,6 +7,12 @@ already deployed **is** the upgrade. Before anything changes, the installer read
 records about each layer, compares it with the release you are installing, runs the upgrade checks,
 and either goes ahead or refuses with the command that fixes the problem.
 
+> [!NOTE]
+> From Toolkit Manager 2.0 the `ext/` folders carry the repository names: `ext/inference-toolkit`,
+> `ext/chatbot-toolkit`, `ext/agent-toolkit`. Clones under the old names (`ext/enterprise.ai-inference`,
+> `ext/enterprise.ai-erag`, `ext/enterprise.agent-toolkit`) are not moved, and the installer refuses to
+> run while one exists. Delete them (keep anything unpushed first) before `init --upgrade`.
+
 In short, to upgrade a solution layer such as the Intel® Chatbot Toolkit (`erag`):
 
 1. **Back up** the layer with the release that is installed now: `./run_backup.sh backup erag --env prod`
@@ -254,11 +260,6 @@ and users; its 3.0.0 record is in the solution's own shape.
 # 3. Upgrade
 ./toolkit_manager.sh install erag --env prod
 ```
-
-> [!NOTE]
-> From Toolkit Manager 2.0 the `ext/` folders carry the repository names: `ext/inference-toolkit`,
-> `ext/chatbot-toolkit`, `ext/agent-toolkit`. Clones under the old names (`ext/enterprise.ai-*`) are
-> not moved: delete them and re-run `init` to clone fresh.
 
 Step 3 prints, before anything changes (shortened: the `compatibility` and `config-tracking` lines
 are left out):
