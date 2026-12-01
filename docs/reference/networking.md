@@ -168,7 +168,7 @@ spec:
 
 **How services attach to the gateway.** Each service publishes its own host. How it does so depends on the Envoy Gateway version:
 
-- **Envoy Gateway 1.9 or newer** (the default: `envoy_gateway_upgrade: true` installs 1.9.3): each service adds a **ListenerSet** in its own namespace, with a listener and certificate for its hostname. The Gateway accepts ListenerSets only from namespaces labelled `gateway.enterprise-ai/allow-listenersets: "true"`. An admission policy accepts a hostname only if it is listed in that namespace's `gateway.enterprise-ai/hostnames` annotation.
+- **Envoy Gateway 1.9 or newer** (the default: `envoy_gateway_upgrade: true` installs 1.10.0): each service adds a **ListenerSet** in its own namespace, with a listener and certificate for its hostname. The Gateway accepts ListenerSets only from namespaces labelled `gateway.enterprise-ai/allow-listenersets: "true"`. An admission policy accepts a hostname only if it is listed in that namespace's `gateway.enterprise-ai/hostnames` annotation.
 - **Envoy Gateway 1.7.5** (`envoy_gateway_upgrade: false`) has no ListenerSets. Services attach their routes to the shared `*.<domain>` listener, and the same hostname grants decide which namespace may serve which host.
 - **Path mode**: every service lives on the apex host. Only namespaces labelled `gateway.enterprise-ai/allow-apex-routes: "true"` may attach there, and only under the paths granted to them in the `gateway-path-grants` ConfigMap.
 
@@ -231,7 +231,7 @@ Workload namespaces are enrolled in **Istio ambient mode** (`istio_enabled: true
 - **Each component owns its exceptions:** the role that creates a workload also applies its `PeerAuthentication`, right after enrolling its namespace. The `istio` role owns only the mesh-wide default. So nothing reserves a namespace or port for a component that isn't installed.
 - **Mesh-edge exceptions:** workloads that receive traffic from *outside* the mesh get `PeerAuthentication: PERMISSIVE`, for them only:
   - `eg-gateway` (its pods only, **envoy_gateway role**): the edge proxy. External clients have no mesh identity. The internal `ai-gateway` proxy in the same namespace stays STRICT.
-- **Admission-webhook exceptions:** the Kubernetes API server runs on the host network and has **no mesh identity**, so STRICT would reject its calls to admission webhooks inside the mesh (symptom: `failed calling webhook … EOF`). Each operator's role opens **only** its webhook port as PERMISSIVE (`9443` for the CNPG, KServe, LWS, AI gateway and Envoy Gateway controllers; `10250`/`6443` for the Prometheus operator and adapter; `10250` for metrics-server). Where nothing else uses that port, an `AuthorizationPolicy` lets only the node addresses reach it. Every other port stays STRICT.
+- **Admission-webhook exceptions:** the Kubernetes API server runs on the host network and has **no mesh identity**, so STRICT would reject its calls to admission webhooks inside the mesh (symptom: `failed calling webhook … EOF`). Each operator's role opens **only** its webhook port as PERMISSIVE (`9443` for the CNPG, KServe, LWS, AI gateway and Envoy Gateway controllers; `10250`/`6443` for the Prometheus operator and adapter; `10250` for metrics-server). Where nothing else uses that port, an `AuthorizationPolicy` lets only the node addresses reach it: each node's InternalIP and Calico tunnel address and, on a cluster the installer built, every global address of the control-plane nodes, since the API server calls a pod on its own node from the node's first global address, not always the node IP. On a BYO cluster only the Node objects' addresses are known, so these calls fail on a control-plane node whose first global address is not its node IP. Every other port stays STRICT.
 - **Calico** routes pod IPs between nodes; Istio adds identity and encryption on top.
 - **Not in the mesh:** `metallb-system` (raw ARP), `csi-driver-nfs` (host network; it mounts NFS on the node), `kube-system`, and `cert-manager`. cert-manager holds the mesh's trust root: istio-csr and the cert-manager controller and webhook issue istiod's 1-hour certificate and the workload certificates. Inside the mesh they would need a valid istiod certificate to reach the API server, so a cluster that was off for more than an hour would never recover. The webhook and istio-csr serve their own TLS.
 
@@ -337,7 +337,7 @@ A typical multi-node stack that Toolkit Manager installs looks like this at the 
 
 - The MetalLB IP is the control-plane node's own IP here (see [IP Allocation Strategy](#ip-allocation-strategy)).
 - The Envoy proxy runs on the control-plane node. Platform pods prefer it and model pods prefer the workers ([Node Topology](../configuration/node-topology.md)).
-- The pod and Service ranges are the defaults, `kubernetes_cluster_cidr` and `kubernetes_service_cidr`. Change them in `global_config.yaml` if they overlap your network.
+- The pod and Service ranges are the defaults, `kubernetes_cluster_cidr` and `kubernetes_service_cidr`. Change them in `global_config.yaml` if they overlap your network; on rack-scale, in `network.pod_cidr` and `network.service_cidr` of `rack-profile.yaml` instead.
 
 ### Traffic Flow Detail
 

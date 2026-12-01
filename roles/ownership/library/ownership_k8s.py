@@ -109,7 +109,7 @@ options:
 META_LIST = "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json"
 
 # Groups served by Kubernetes itself. Everything else is a custom resource, deleted
-# first, while the operator that holds its finalizers still runs.
+# right after the webhooks, while the operator that holds its finalizers still runs.
 BUILTIN_GROUPS = {
     "", "apps", "batch", "autoscaling", "policy", "networking.k8s.io", "rbac.authorization.k8s.io",
     "storage.k8s.io", "scheduling.k8s.io", "coordination.k8s.io", "discovery.k8s.io", "node.k8s.io",
@@ -117,9 +117,13 @@ BUILTIN_GROUPS = {
     "certificates.k8s.io", "flowcontrol.apiserver.k8s.io", "resource.k8s.io",
 }
 
-# Delete phases, in order. Webhooks and APIServices go before the workloads behind
-# them, so the API never calls a backend that is already gone.
-PHASES = ("custom", "webhooks", "namespaced", "namespaces", "cluster", "crds")
+# Delete phases, in order. Admission webhooks go first: an operator's webhook may refuse
+# to delete its own objects (KServe's well-known LLMInferenceServiceConfigs). APIServices
+# go after the custom resources they may serve. Both go before the workloads behind them,
+# so the API never calls a backend that is already gone.
+PHASES = ("webhooks", "custom", "apiservices", "namespaced", "namespaces", "cluster", "crds")
+
+PATCH_TRIES = 6
 
 
 def _get(api, path, query=None, headers=None):
@@ -203,8 +207,10 @@ def _all_objects(api, resources, selector=None):
 def _phase(res):
     if res["resource"] == "customresourcedefinitions":
         return "crds"
-    if res["resource"] in ("validatingwebhookconfigurations", "mutatingwebhookconfigurations", "apiservices"):
+    if res["resource"] in ("validatingwebhookconfigurations", "mutatingwebhookconfigurations"):
         return "webhooks"
+    if res["resource"] == "apiservices":
+        return "apiservices"
     if res["group"] not in BUILTIN_GROUPS:
         return "custom"
     if res["resource"] == "namespaces":
@@ -280,15 +286,22 @@ def _before_key(p):
     return "%s/%s" % (p["label_prefix"], name.strip("-_."))
 
 
+def _transient(e):
+    return e.status == 500 and "failed calling webhook" in str(e.body)
+
+
 def _patch(api, res, meta, body):
-    try:
-        api.call_api(_path(res, meta), "PATCH", header_params={"Content-Type": "application/merge-patch+json"},
-                     body={"metadata": body}, auth_settings=["BearerToken"], _preload_content=False)
-    except ApiException as e:
-        if e.status != 404:  # 404: deleted since the list
-            raise
-        return False
-    return True
+    for attempt in range(PATCH_TRIES):
+        try:
+            api.call_api(_path(res, meta), "PATCH", header_params={"Content-Type": "application/merge-patch+json"},
+                         body={"metadata": body}, auth_settings=["BearerToken"], _preload_content=False)
+            return True
+        except ApiException as e:
+            if e.status == 404:  # 404: deleted since the list
+                return False
+            if attempt == PATCH_TRIES - 1 or not _transient(e):
+                raise
+        time.sleep(2 ** (attempt + 1))
 
 
 def _record_added(api, objects, known, before, reported, p, module):

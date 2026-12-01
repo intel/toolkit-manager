@@ -11,18 +11,18 @@
 
 repos:
   - layer: "inference"
-    url: "https://github.com/intel/enterprise-inference"
+    url: "https://github.com/intel/inference-toolkit"
     dest: "enterprise.ai-inference"
-    rev: "main"
+    rev: "8389f47f94403fd682dcd90e02ed5cc25e6eef18" # v1.2.0-rc.1
     deployment_subdir: ""
     config_dir: ""
     default_flavour: ""
     model_catalog: "model_manager/models.yaml"
 
   - layer: "erag"
-    url: "https://github.com/intel/enterprise-rag"
+    url: "https://github.com/intel/chatbot-toolkit"
     dest: "enterprise.ai-erag"
-    rev: "main"
+    rev: "6fa81aa0a9852cbf195317d45bfe8648ebc7a955" # v3.1.0-rc.1
     deployment_subdir: "deployment"
     config_dir: "pipelines"
     default_flavour: "chatqna"
