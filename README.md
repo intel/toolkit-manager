@@ -109,7 +109,7 @@ kubectl -n keycloak get secret platform-bootstrap-admin -o jsonpath='{.data.valu
 export KUBECONFIG=$(pwd)/env/local/kubeconfig.yaml
 ./model-manager deploy qwen3-0-6b --wait     # ◀── first start downloads the weights, a few minutes
 
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh   # sets TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh   # sets TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL
 curl -s --noproxy '*' --cacert env/local/logs/toolkit-manager-ca.crt \
   --resolve "${GATEWAY_DOMAIN}:443:${GATEWAY_IP}" \
   -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \

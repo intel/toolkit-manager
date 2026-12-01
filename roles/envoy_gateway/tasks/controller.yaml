@@ -72,7 +72,7 @@
           # off by default. It is how a route reaches an endpoint outside the
           # cluster with upstream TLS settings of its own - the ONTAP S3 reverse
           # proxy uses one. The inference layer later helm-upgrades this release
-          # with the same flag (ext/enterprise.ai-inference/roles/kserve/
+          # with the same flag (ext/inference-toolkit/roles/kserve/
           # templates/envoy-gateway-ai-values.yaml.j2), so enabling it here only
           # means a platform-only install already has it, instead of leaving
           # every Backend-backed HTTPRoute at ResolvedRefs=False.

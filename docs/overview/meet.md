@@ -99,9 +99,9 @@ github.com/intel/toolkit-manager            <- start here; run all commands from
   |-- model-manager             deploy and manage models
   |-- env/<name>/               your configuration, inventory, kubeconfig, and logs
   `-- ext/                      cloned automatically by `init`
-        |-- enterprise.ai-inference    Intel® Inference Toolkit: KServe, vLLM, OpenVINO Model Server
-        |-- enterprise.ai-erag         Intel® Chatbot Toolkit: pipelines, ingestion, UI
-        `-- enterprise.agent-toolkit   Intel® Agent Toolkit: agent memory, sandboxes
+        |-- inference-toolkit   Intel® Inference Toolkit: KServe, vLLM, OpenVINO Model Server
+        |-- chatbot-toolkit     Intel® Chatbot Toolkit: pipelines, ingestion, UI
+        `-- agent-toolkit       Intel® Agent Toolkit: agent memory, sandboxes
 ```
 
 > [!IMPORTANT]

@@ -37,7 +37,7 @@ def test_new_log_level_name_wins():
 def repo(tmp_path):
     """A repo root with model-manager, two envs and a stub that prints what it got."""
     shutil.copy(ROOT / "model-manager", tmp_path / "model-manager")
-    stub = tmp_path / "ext/enterprise.ai-inference/model_manager/model-manager"
+    stub = tmp_path / "ext/inference-toolkit/model_manager/model-manager"
     stub.parent.mkdir(parents=True)
     stub.write_text('#!/bin/bash\necho "$TKM_ENV $ES_ENV $MM_GLOBAL_CONFIG"\n')
     stub.chmod(0o755)
