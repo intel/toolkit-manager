@@ -9,9 +9,12 @@ and either goes ahead or refuses with the command that fixes the problem.
 
 > [!NOTE]
 > From Toolkit Manager 2.0 the `ext/` folders carry the repository names: `ext/inference-toolkit`,
-> `ext/chatbot-toolkit`, `ext/agent-toolkit`. Clones under the old names (`ext/enterprise.ai-inference`,
-> `ext/enterprise.ai-erag`, `ext/enterprise.agent-toolkit`) are not moved, and the installer refuses to
-> run while one exists. Delete them (keep anything unpushed first) before `init --upgrade`.
+> `ext/chatbot-toolkit`, `ext/agent-toolkit`. An env provisioned under the old names
+> (`ext/enterprise.ai-inference`, `ext/enterprise.ai-erag`, `ext/enterprise.agent-toolkit`) is refused
+> until you run `init <layer> --upgrade` for it. That clones the new folders, points the env's record at
+> them, and rewrites `ext/<old>/` paths in its configs (such as `deployment_dir`) to `ext/<new>/`. Run it
+> for every env in the checkout. A run only loads the repos its env's record names, so the old
+> folders are ignored and can be deleted once no env uses them.
 
 In short, to upgrade a solution layer such as the Intel® Chatbot Toolkit (`erag`):
 
