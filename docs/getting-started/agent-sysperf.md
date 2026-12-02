@@ -103,4 +103,3 @@ In `env/<env>/config.agent-sysperf.yaml`:
 - **Not supported:** OpenShift, `routing_mode: path` while the dashboard is on, the dashboard's "Run an experiment"
   page (its launcher needs an ingress-nginx login), and AgentSysPerf's hardware-counter layers (they need its role
   observers and node kernel settings).
-- **Not validated:** rack-scale clusters.
