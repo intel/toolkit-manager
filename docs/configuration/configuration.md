@@ -576,7 +576,7 @@ Next to `global_config.yaml`, each solution layer has its own config file, creat
 `init <layer>`:
 
 - **`env/<name>/config.inference.yaml`** — from the inference repository's `config.yaml`
-- **`env/<name>/config.erag.yaml`** — from the chosen flavour's `config.yaml` (default: `chatqna`)
+- **`env/<name>/config.chatbot.yaml`** — from the chosen flavour's `config.yaml` (default: `chatqna`)
 - **`env/<name>/config.agent-toolkit.yaml`** — from the Agent Toolkit repository's `config.yaml`
 
 These files are **flat** lists of settings, passed to Ansible as they are (`-e @file`). A setting
@@ -584,7 +584,7 @@ that holds a nested block replaces the default block entirely; it is not merged 
 installer loads the layer files first (lower layers before higher ones), then
 `global_config.yaml`, so a value in `global_config.yaml` wins over the same key in a layer's file.
 
-Example: `config.erag.yaml` sets Chatbot Toolkit options such as `ui_enabled`, `edp_enabled` and
+Example: `config.chatbot.yaml` sets Chatbot Toolkit options such as `ui_enabled`, `edp_enabled` and
 `vector_databases_enabled`. Setting the same key in `global_config.yaml` overrides it.
 
 ---

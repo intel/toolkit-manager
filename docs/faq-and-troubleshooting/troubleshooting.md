@@ -22,7 +22,7 @@ Three commands, from quickest to most thorough. None of them changes anything.
 
 - **`status --health`** is red when a node is not `Ready`, or a pod is crash-looping, cannot
   pull its image or cannot be scheduled.
-- **`validate`** takes a layer (`platform`, `inference`, `agent-toolkit`, `erag`) or a component
+- **`validate`** takes a layer (`platform`, `inference`, `agent-toolkit`, `chatbot`) or a component
   (`keycloak`, `kserve`, ...; `./toolkit_manager.sh show` lists them). It checks that the
   deployments are ready, the endpoints answer and the expected objects exist, and stops at the
   first failed check with the reason.

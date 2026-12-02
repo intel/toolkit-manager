@@ -83,7 +83,7 @@ Prometheus, Grafana, Loki, Tempo and OpenTelemetry provide infrastructure and AI
 | Layer | What it provides | How to deploy |
 |---|---|---|
 | **Intel® Inference Toolkit** | Model serving, routing, authentication, OpenAI-compatible endpoints | `init inference` + `install inference` (pulls infrastructure + platform automatically) |
-| **Intel® Chatbot Toolkit** | Document ingestion, vector search, grounded chat, chat history, UI | `init erag` + `install erag` (pulls infrastructure + platform + inference) |
+| **Intel® Chatbot Toolkit** | Document ingestion, vector search, grounded chat, chat history, UI | `init chatbot` + `install chatbot` (pulls infrastructure + platform + inference) |
 | **Intel® Agent Toolkit** | Agent memory (Redis Stack, pgvector), sandboxed code execution (Agent Sandbox, optionally in Kata microVMs, and OpenShell), an agent realm in Keycloak, optional KubeRay | `init agent-toolkit` + `install agent-toolkit` (pulls infrastructure + platform + inference) |
 
 Each layer builds on the one below it. Deploy what you need today and add layers as your use case evolves. **Intel® Chatbot Toolkit and Intel® Agent Toolkit are opt-in** — installing `inference` brings neither; you must initialize and install them explicitly.
