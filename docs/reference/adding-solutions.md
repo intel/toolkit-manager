@@ -452,9 +452,9 @@ What this means for a role:
 
   ```yaml
   - name: app_keycloak_config
-    layer: erag
+    layer: chatbot
     ownership_declared:
-      - {kind: Secret, name: erag-credentials}   # the configurator Job's kubectl apply
+      - {kind: Secret, name: chattool-credentials}   # the configurator Job's kubectl apply
   ```
 
 ---

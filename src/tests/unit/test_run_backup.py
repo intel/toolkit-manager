@@ -44,11 +44,11 @@ def tree(tmp_path):
     (env / "inventory" / "hosts.yaml").write_text("all: {}\n")
     (env / "global_config.yaml").write_text("{}\n")
     (env / "config.inference.yaml").write_text("{}\n")
-    (env / "config.erag.yaml").write_text("{}\n")
+    (env / "config.chatbot.yaml").write_text("{}\n")
     (env / ".solutions.yaml").write_text(
         "schema: 2\ninited: []\nlayers:\n"
         "  - {name: inference, config: config.inference.yaml}\n"
-        "  - {name: erag, config: config.erag.yaml}\n"
+        "  - {name: chatbot, config: config.chatbot.yaml}\n"
     )
     return tmp_path
 
@@ -78,7 +78,7 @@ def test_backup_passes_env_configs_in_record_order(tree):
     assert argv[argv.index("-i") + 1] == str(env / "inventory" / "hosts.yaml")
     assert str(tree / "playbooks" / "backup.yaml") in argv
     cfgs = [v for v in ev if v.startswith("@")]
-    assert cfgs == [f"@{env}/config.inference.yaml", f"@{env}/config.erag.yaml", f"@{env}/global_config.yaml"]
+    assert cfgs == [f"@{env}/config.inference.yaml", f"@{env}/config.chatbot.yaml", f"@{env}/global_config.yaml"]
     assert f"env_dir={env}" in ev
     assert f"kubernetes_kubeconfig={env}/kubeconfig.yaml" in ev
     assert "target=platform" in ev and "backup_action=backup" in ev

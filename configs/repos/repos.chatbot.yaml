@@ -1,10 +1,10 @@
 ---
 # =============================================================================
-# Layer manifest — erag
+# Layer manifest — chatbot
 # =============================================================================
-# The inference layer eRAG builds on, then eRAG itself, each pinned to the
-# rev this layer is validated against. Dependencies first: inference is
-# cloned and seeded before erag.
+# The inference layer Intel® Chatbot Toolkit builds on, then the toolkit
+# itself, each pinned to the rev this layer is validated against.
+# Dependencies first: inference is cloned and seeded before chatbot.
 #
 # Field reference: docs/reference/adding-solutions.md
 # =============================================================================
@@ -19,10 +19,10 @@ repos:
     default_flavour: ""
     model_catalog: "model_manager/models.yaml"
 
-  - layer: "erag"
+  - layer: "chatbot"
     url: "https://github.com/intel/chatbot-toolkit"
     dest: "chatbot-toolkit"
-    rev: "6fa81aa0a9852cbf195317d45bfe8648ebc7a955" # v3.1.0-rc.1
+    rev: "release-3.1"
     deployment_subdir: "deployment"
     config_dir: "pipelines"
     default_flavour: "chatqna"
