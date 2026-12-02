@@ -354,7 +354,7 @@ def test_remove_node_with_nothing_to_remove(cluster):
 
 
 # ---------------------------------------------------------------------------
-# Guards: ERAG, PodDisruptionBudgets
+# Guards: Chatbot Toolkit, PodDisruptionBudgets
 # ---------------------------------------------------------------------------
 
 def pdb(name, allowed, selector):
@@ -362,13 +362,13 @@ def pdb(name, allowed, selector):
             "status": {"disruptionsAllowed": allowed}}
 
 
-def test_erag_namespaces_are_found(cluster):
+def test_chatbot_namespaces_are_found(cluster):
     cluster.namespaces(["default", "edp", "rag-ui", "seaweedfs"])
-    assert cluster.run("_erag_namespaces_present").stdout.split() == ["rag-ui", "edp"]
+    assert cluster.run("_chatbot_namespaces_present").stdout.split() == ["rag-ui", "edp"]
 
 
-def test_erag_check_fails_closed(cluster):
-    result = cluster.run("_erag_namespaces_present", kubectl_fail=True)
+def test_chatbot_check_fails_closed(cluster):
+    result = cluster.run("_chatbot_namespaces_present", kubectl_fail=True)
     assert result.returncode == 1
     assert "cannot list namespaces" in result.stderr
 

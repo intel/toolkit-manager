@@ -18,7 +18,7 @@ On OpenShift the installer does not provision cluster-wide services. You install
 | Owner | Installs | Examples |
 |---|---|---|
 | **Cluster admin (you), from the marketplace** | Operators, plus the cluster-scoped singleton each one needs | LVMS + `LVMCluster`, cert-manager, Service Mesh 3 + `Istio`/`IstioCNI`/`ZTunnel`, CloudNativePG, Red Hat build of Keycloak, NFD + `NodeFeatureDiscovery`, LWS, Custom Metrics Autoscaler + `KedaController`, OpenShift AI + `DataScienceCluster`, Loki, Logging, Tempo, OpenTelemetry and Grafana operators, user-workload monitoring |
-| **Installer (`toolkit_manager.sh`)** | Resources scoped to the application, in namespaces it creates and labels | CNPG `Cluster`, `Keycloak` instance and realm, `ServiceMonitor`/`PodMonitor`, `LokiStack`, `ClusterLogForwarder`, `TempoMonolithic`, `OpenTelemetryCollector`, `Grafana`, LiteLLM, Langfuse, inference models, eRAG applications |
+| **Installer (`toolkit_manager.sh`)** | Resources scoped to the application, in namespaces it creates and labels | CNPG `Cluster`, `Keycloak` instance and realm, `ServiceMonitor`/`PodMonitor`, `LokiStack`, `ClusterLogForwarder`, `TempoMonolithic`, `OpenTelemetryCollector`, `Grafana`, LiteLLM, Langfuse, inference models, Intel® Chatbot Toolkit applications |
 
 The rule: **the installer never installs, upgrades, or deletes an operator, a CRD, or a cluster singleton that it did not create, and never changes the cluster's configuration** (for example `cluster-monitoring-config`). Anything the installer creates carries the ownership labels (`toolkit-manager.intel.com/env`, `/layer`, `/component`), and teardown removes only labelled objects (see the warning above for the exceptions).
 
@@ -245,7 +245,7 @@ To skip detection, set `cluster_distribution` in `global_config.yaml` to `opensh
 Create an environment and point it at the cluster. Use a kubeconfig whose context has `cluster-admin`.
 
 ```bash
-./toolkit_manager.sh init platform --env ocp     # init inference / init erag for the layers above
+./toolkit_manager.sh init platform --env ocp     # init inference / init chatbot for the layers above
 ```
 
 There is no OpenShift-specific configuration: the same `global_config.yaml` works on Kubernetes and OpenShift. In `env/ocp/global_config.yaml`, set only what describes this cluster:
@@ -366,7 +366,7 @@ The installer does not support all of the flow above yet. The blocking items sto
 | Area | Today | Needed | Blocking |
 |---|---|---|---|
 | **Teardown safety** | Teardown deletes only labelled objects, but `teardown: role` components and envs installed before the ownership labels run their roles' own teardowns, some of which delete CRDs by API group; not validated on OpenShift | Validate teardown on OpenShift; never delete CRDs the installer did not create | **Yes**: do not run teardown |
-| **SCC** (Security Context Constraints) | Done for the platform layer: SeaweedFS leaves UID/GID unset so `restricted-v2` assigns them, Envoy Gateway's service accounts get `nonroot-v2`, and the NRI balloons chart grants its own SCC. Other charts (the inference and eRAG layers) may still set a fixed `runAsUser`/`fsGroup` | The same treatment for every chart that sets fixed IDs | Depends on the layer |
-| **Autoscaling** | `app_hpa` (Prometheus Adapter) and the eRAG HPAs are skipped on OpenShift | HPAs on the Custom Metrics Autoscaler (KEDA) and user-workload monitoring | No |
+| **SCC** (Security Context Constraints) | Done for the platform layer: SeaweedFS leaves UID/GID unset so `restricted-v2` assigns them, Envoy Gateway's service accounts get `nonroot-v2`, and the NRI balloons chart grants its own SCC. Other charts (the inference and chatbot layers) may still set a fixed `runAsUser`/`fsGroup` | The same treatment for every chart that sets fixed IDs | Depends on the layer |
+| **Autoscaling** | `app_hpa` (Prometheus Adapter) and the Chatbot Toolkit HPAs are skipped on OpenShift | HPAs on the Custom Metrics Autoscaler (KEDA) and user-workload monitoring | No |
 | **CPU pinning (NRI balloons) and tensor parallelism** | OpenShift AI cannot annotate the pods of an `LLMInferenceService`, so every model pod (`kserve.io/component=workload`) lands in the `model-balloon-tp1` balloon and gets the CPUs of one NUMA node. Only TP=1 models are supported | Pick the balloon by the model's TP size | No (TP>1 models run with too few CPUs) |
 | **NRI plugin sync** | If a CRI-O sync with the NRI plugin fails (`failed to synchronize plugin` in the CRI-O journal), the plugin gets no container events and new pods run unpinned. The installer restarts the plugin after it applies the node policy, which is when this happens; after a policy change of your own, restart it by hand: `oc delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons` | Detect a failed sync and restart the plugin | No |

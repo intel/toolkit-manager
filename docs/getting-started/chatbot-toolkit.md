@@ -21,21 +21,21 @@ git clone https://github.com/intel/toolkit-manager.git
 cd toolkit-manager
 
 ./toolkit_manager.sh configure            # 1. one-time machine prep; answer y
-./toolkit_manager.sh init erag            # 2. create env/local/ for erag and its dependencies
+./toolkit_manager.sh init chatbot         # 2. create env/local/ for chatbot and its dependencies
 vim env/local/global_config.yaml          # 3. optional: base_domain_name, proxy
 
-./toolkit_manager.sh install erag         # 4. install everything up to erag
+./toolkit_manager.sh install chatbot      # 4. install everything up to chatbot
 ```
 
 1. `configure` installs Python 3.11+, `yq`, `kubectl` and `helm` with `sudo`, after you confirm.
-2. `init erag` clones the inference and Chatbot Toolkit repositories into `ext/` and creates the settings files under `env/local/`.
+2. `init chatbot` clones the inference and Chatbot Toolkit repositories into `ext/` and creates the settings files under `env/local/`.
 3. The defaults work as they are; the domain is `inteltoolkits.ai` unless you change it.
-4. `install erag` builds the cluster and installs infrastructure, platform, inference and erag. It ends with an `INSTALLATION COMPLETE` banner.
+4. `install chatbot` builds the cluster and installs infrastructure, platform, inference and chatbot. It ends with an `INSTALLATION COMPLETE` banner.
 
 > [!Note]
 > `--env local` is the default — if your environment is named `local` you can omit it from all commands.
-> `init erag` clones every repo in `configs/repos/repos.erag.yaml` (inference first, then erag) and seeds a `config.<layer>.yaml` per layer.
-> `install erag` auto-pulls its dependencies (infrastructure → platform → inference); `--only` runs the target alone.
+> `init chatbot` clones every repo in `configs/repos/repos.chatbot.yaml` (inference first, then chatbot) and seeds a `config.<layer>.yaml` per layer.
+> `install chatbot` auto-pulls its dependencies (infrastructure → platform → inference); `--only` runs the target alone.
 > Component resolving works with traversal, so you can also target individual components directly: `./toolkit_manager.sh install app_pipeline`.
 
 After install, point `kubectl` at the cluster and print the line to add to `/etc/hosts` on each machine that opens the UI:
@@ -52,19 +52,19 @@ echo "$GATEWAY_IP  $DOMAIN keycloak.$DOMAIN s3.$DOMAIN seaweedfs.$DOMAIN grafana
 Open `https://<base_domain_name>` in a browser (import `env/local/logs/toolkit-manager-ca.crt` to drop the certificate warning; see [Access the services](quickstart.md#access-the-services)). Get the admin password:
 
 ```bash
-kubectl get secret -n keycloak erag-credentials \
-  -o jsonpath='{.data.KEYCLOAK_ERAG_ADMIN_PASSWORD}' | base64 -d; echo
+kubectl get secret -n keycloak chattool-credentials \
+  -o jsonpath='{.data.KEYCLOAK_CHATTOOL_ADMIN_PASSWORD}' | base64 -d; echo
 ```
 
-Log in with **erag-admin** and that password. The same credentials, plus the `erag-user` and `erag-maintainer` accounts, are in `env/local/logs/rag/default_credentials.txt` (readable only by you).
+Log in with **chattool-admin** and that password. The same credentials, plus the `chattool-user` and `chattool-maintainer` accounts, are in `env/local/logs/rag/default_credentials.txt` (readable only by you).
 
 ---
 
 ## Teardown
 
 ```bash
-# Remove erag layer only (keeps cluster, platform and inference intact)
-./toolkit_manager.sh teardown erag
+# Remove chatbot layer only (keeps cluster, platform and inference intact)
+./toolkit_manager.sh teardown chatbot
 
 # Remove the cluster (and everything on it)
 ./toolkit_manager.sh teardown infrastructure
@@ -83,24 +83,24 @@ The installer deploys in layers, each building on the previous:
 | **infrastructure** | Kubernetes (Kubespray), storage (local-path / NFS / Ceph) | Cluster foundation |
 | **platform** | Node Feature Discovery, NRI CPU balloons, cert-manager, Istio, MetalLB, metrics-server, Envoy Gateway, PostgreSQL, Keycloak, object store (SeaweedFS), Observability | Shared services |
 | **inference** | KServe, Envoy AI Gateway, LLM services (model serving) | Model serving |
-| **erag** | models, APISIX, vector DBs, NATS, fingerprint, HPA, pipelines, EDP (document ingestion), MCP gateway, chat history, UI | RAG application |
+| **chatbot** | models, APISIX, vector DBs, NATS, fingerprint, HPA, pipelines, EDP (document ingestion), MCP gateway, chat history, UI | RAG application |
 
-The **erag** layer is opt-in — it lives in `ext/chatbot-toolkit/deployment/components.yaml` and only appears in the
-registry once the env was initialized with `init erag`.
+The **chatbot** layer is opt-in — it lives in `ext/chatbot-toolkit/deployment/components.yaml` and only appears in the
+registry once the env was initialized with `init chatbot`.
 
 ### Layer-Level Install and Teardown
 
 You don't have to deploy everything at once. Target individual layers:
 
 ```bash
-# Install up to inference (skip erag) — deps are pulled in automatically
+# Install up to inference (skip chatbot) — deps are pulled in automatically
 ./toolkit_manager.sh install inference
 
-# Add erag later
-./toolkit_manager.sh install erag
+# Add chatbot later
+./toolkit_manager.sh install chatbot
 
-# Tear down only erag
-./toolkit_manager.sh teardown erag
+# Tear down only chatbot
+./toolkit_manager.sh teardown chatbot
 
 # Tear down inference (removes models, KServe) but keep platform
 ./toolkit_manager.sh teardown inference
@@ -126,38 +126,38 @@ You can also target individual components directly — component resolving trave
 
 ### Pipeline Flavours (`init --flavour`)
 
-A flavour is the preset `init` seeds `config.<layer>.yaml` from. For `erag` they are the
+A flavour is the preset `init` seeds `config.<layer>.yaml` from. For `chatbot` they are the
 directories under `ext/chatbot-toolkit/deployment/pipelines/` — `chatqna` (the default),
 `chatqna_intel_gpu`, `docsum`, `translation`, `audioqna`, `pl_chatqna`:
 
 ```bash
-./toolkit_manager.sh init erag --flavour docsum
+./toolkit_manager.sh init chatbot --flavour docsum
 ```
 
 Passing an unknown name lists what is available. `--flavour` applies to `init` only, and only
 to layers that declare a `config_dir` in `configs/repos/repos.<layer>.yaml` — `init inference
 --flavour x` is an error. Switching flavour on an existing env is refused rather than
-overwriting your edits: use a fresh `--env`, or delete `env/<name>/config.erag.yaml` to reseed.
+overwriting your edits: use a fresh `--env`, or delete `env/<name>/config.chatbot.yaml` to reseed.
 
 ### Multiple Environments
 
 The installer supports multiple named environments side by side. The `local` environment is used by default when `--env` is omitted.
 
 ```bash
-./toolkit_manager.sh init erag --env dev
-./toolkit_manager.sh init erag --env staging
+./toolkit_manager.sh init chatbot --env dev
+./toolkit_manager.sh init chatbot --env staging
 
 # Each has independent config under env/<name>/
 vim env/dev/global_config.yaml
 vim env/staging/global_config.yaml
 
 # Deploy into a specific env (--env required for non-local envs)
-./toolkit_manager.sh install erag --env dev
-./toolkit_manager.sh install erag --env staging
+./toolkit_manager.sh install chatbot --env dev
+./toolkit_manager.sh install chatbot --env staging
 ```
 
 All envs share one `ext/` checkout, so they cannot be pinned to different repo revisions —
-`init` warns when another env wants a different rev. `init erag --upgrade` moves `ext/` onto
+`init` warns when another env wants a different rev. `init chatbot --upgrade` moves `ext/` onto
 the revs the manifests pin now (refuses on local changes, never rewrites your configs).
 
 ### BYO Kubernetes Cluster
@@ -169,7 +169,7 @@ If you already have a cluster, skip infrastructure provisioning:
 existing_kubernetes: "/path/to/your/kubeconfig"
 ```
 
-The installer skips Kubespray entirely and deploys platform + inference + erag on your existing cluster.
+The installer skips Kubespray entirely and deploys platform + inference + chatbot on your existing cluster.
 
 ### Multi-Node / Remote Deployment
 
@@ -180,7 +180,7 @@ For remote nodes, list them in `env/<name>/nodes.yaml`; the installer generates 
 Pass extra variables or increase verbosity via `--`:
 
 ```bash
-./toolkit_manager.sh install erag -- -vvv -e edp_enabled=false
+./toolkit_manager.sh install chatbot -- -vvv -e edp_enabled=false
 ```
 
 Or set `TKM_LOG_LEVEL=debug` (verbose logs + ansible `-vvv`) / `trace` (+ bash xtrace).
@@ -188,7 +188,7 @@ Or set `TKM_LOG_LEVEL=debug` (verbose logs + ansible `-vvv`) / `trace` (+ bash x
 ### Validation
 
 ```bash
-./toolkit_manager.sh validate erag
+./toolkit_manager.sh validate chatbot
 ```
 
 Runs validation playbooks against deployed components to verify health.
@@ -212,7 +212,7 @@ The `env/<name>/` directory is the single source of truth for an environment. Ev
 | File | Purpose |
 |------|---------|
 | `global_config.yaml` | Domain, TLS, proxy, component toggles |
-| `config.erag.yaml` | RAG-specific: registry, models, feature flags, pipeline config (seeded from a flavour) |
+| `config.chatbot.yaml` | RAG-specific: registry, models, feature flags, pipeline config (seeded from a flavour) |
 | `config.inference.yaml` | Inference: KServe, CPU policy, model serving, API auth (`auth_type`), LiteLLM/Langfuse |
 | `models.yaml` | Model catalog, seeded from `ext/inference-toolkit/model_manager/models.yaml` |
 | `nodes.yaml` | Node definitions for remote deployments |
@@ -223,7 +223,7 @@ The `env/<name>/` directory is the single source of truth for an environment. Ev
 
 ### Changing Models
 
-Edit `env/local/config.erag.yaml`:
+Edit `env/local/config.chatbot.yaml`:
 
 ```yaml
 inference_namespace: "llm-inference"
@@ -236,12 +236,12 @@ inference_models:
     role: reranking
 ```
 
-Each `name` must match an entry in `env/local/models.yaml` (copied from the inference repo's `model_manager/models.yaml`); `role` is `llm`, `embedding` or `reranking`. Re-run `./toolkit_manager.sh install erag` to apply the change.
+Each `name` must match an entry in `env/local/models.yaml` (copied from the inference repo's `model_manager/models.yaml`); `role` is `llm`, `embedding` or `reranking`. Re-run `./toolkit_manager.sh install chatbot` to apply the change.
 
 ### Pipeline Configuration
 
 Seeded by the flavour (see [Pipeline Flavours](#pipeline-flavours-init---flavour)), then editable
-in `env/local/config.erag.yaml`:
+in `env/local/config.chatbot.yaml`:
 
 ```yaml
 pipeline_type: "chatqna"     # also the pipeline namespace unless pipeline_namespace is set

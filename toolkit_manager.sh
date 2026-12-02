@@ -64,10 +64,10 @@ readonly -a ACTIONS=(configure show init install teardown validate status add-no
 # it is an unfinished add-node; re-running add-node resumes it.
 readonly ADD_NODE_PENDING_TAINT="ei.intel.com/add-node-pending"
 
-# ERAG-only namespaces (docs/reference/labels.md). Namespaces ERAG shares
+# Chatbot Toolkit-only namespaces (docs/reference/labels.md). Namespaces it shares
 # with other layers (seaweedfs, system) or that depend on the pipeline type
-# (chatqa) are left out, so a cluster without ERAG never matches.
-readonly -a ERAG_NAMESPACES=(rag-ui chat-history edp fingerprint vdb erag-gateway auth-apisix)
+# (chatqa) are left out, so a cluster without it never matches.
+readonly -a CHATBOT_NAMESPACES=(rag-ui chat-history edp fingerprint vdb erag-gateway auth-apisix)
 
 # =============================================================================
 # Mutable globals — every one of these, and nothing else, is written after startup
@@ -201,7 +201,7 @@ usage() {
                            is no terminal to answer it); on install, also run past
                            a refusing upgrade check, recorded as forced
     --skip <names>         comma-separated layers or components to leave out of the
-                           plan, e.g. --skip erag to tear down the cluster without
+                           plan, e.g. --skip chatbot to tear down the cluster without
                            uninstalling it first
     --dry-run              (add-node/remove-node) print the computed node diff and
                            the Kubespray command that would run, then exit. For
@@ -235,11 +235,11 @@ usage() {
     $me show                                   # list layers/components
     $me configure                              # one-time machine prep
     $me init inference                         # seed env/local/ for inference
-    $me init erag                              # seed env/local/ for erag (+ deps)
-    $me init erag --flavour docsum             # erag + docsum pipeline preset
-    $me init erag --env prod                   # seed env/prod/ for erag
-    $me init erag --upgrade                    # move ext/ to the revs pinned now
-    $me install erag                           # install just the erag layer
+    $me init chatbot                           # seed env/local/ for chatbot (+ deps)
+    $me init chatbot --flavour docsum          # chatbot + docsum pipeline preset
+    $me init chatbot --env prod                # seed env/prod/ for chatbot
+    $me init chatbot --upgrade                 # move ext/ to the revs pinned now
+    $me install chatbot                        # install just the chatbot layer
     $me status                                 # see what's installed (env=local)
     $me install --env prod platform            # multi-env on one bastion
     $me install metallb --only -- -vvv
@@ -1539,15 +1539,15 @@ _require_live_nodes() {
     sort -u <<< "$out"
 }
 
-# _erag_namespaces_present — the ERAG_NAMESPACES that exist in the cluster,
+# _chatbot_namespaces_present — the CHATBOT_NAMESPACES that exist in the cluster,
 # one per line. err() if namespaces can't be listed, so "can't tell" never
 # reads as "not deployed".
-_erag_namespaces_present() {
+_chatbot_namespaces_present() {
     local out ns
     out=$(kubectl get namespaces -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>&1) \
-        || err "${ACTION}: cannot list namespaces to check for an ERAG deployment:
+        || err "${ACTION}: cannot list namespaces to check for a Chatbot Toolkit deployment:
   ${out}"
-    for ns in "${ERAG_NAMESPACES[@]}"; do
+    for ns in "${CHATBOT_NAMESPACES[@]}"; do
         grep -qxF -- "$ns" <<< "$out" && echo "$ns"
     done
     return 0
@@ -2246,12 +2246,12 @@ main() {
             || err "No kubeconfig at ${KUBE_CFG} — install the cluster first:  ./$(basename "$0") install --env ${ENV_NAME} kubernetes"
         [[ "$IS_BYO" == "false" ]] \
             || err "${ACTION} is not supported for a BYO cluster (existing_kubernetes is set in global_config.yaml)."
-        # Only the kubernetes component is ever run, so ERAG's node-specific
+        # Only the kubernetes component is ever run, so the Chatbot Toolkit's node-specific
         # placement would not be re-applied (docs/deployment/node-scaling.md).
-        local _erag_ns; _erag_ns=$(_erag_namespaces_present)
-        [[ -z "$_erag_ns" ]] \
-            || err "${ACTION} is not supported on a cluster with ERAG deployed (found namespace(s): ${_erag_ns//$'\n'/, }).
-  Tear it down first (./$(basename "$0") teardown --env ${ENV_NAME} erag), then retry."
+        local _chatbot_ns; _chatbot_ns=$(_chatbot_namespaces_present)
+        [[ -z "$_chatbot_ns" ]] \
+            || err "${ACTION} is not supported on a cluster with Intel® Chatbot Toolkit deployed (found namespace(s): ${_chatbot_ns//$'\n'/, }).
+  Tear it down first (./$(basename "$0") teardown --env ${ENV_NAME} chatbot), then retry."
         TARGET="kubernetes"
         _node_scaling_vars vars
         case "$ACTION" in
