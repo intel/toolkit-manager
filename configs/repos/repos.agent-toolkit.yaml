@@ -9,7 +9,7 @@ repos:
   - layer: "inference"
     url: "https://github.com/intel/inference-toolkit"
     dest: "inference-toolkit"
-    rev: "8389f47f94403fd682dcd90e02ed5cc25e6eef18" # v1.2.0-rc.1
+    rev: "d686b59386f1ce599b2ee3376fa6972dc69db4e0" # v1.2.0-rc.2
     deployment_subdir: ""
     config_dir: ""
     default_flavour: ""
@@ -18,7 +18,7 @@ repos:
   - layer: "agent-toolkit"
     url: "https://github.com/intel/agent-toolkit"
     dest: "agent-toolkit"
-    rev: "b3a29592ff6cb0dbc3adce0de8b334964db38e27"
+    rev: "dee0d31a9bae29be32c013d7d8a9c0be63c47765" # rc2
     deployment_subdir: ""
     config_dir: ""
     default_flavour: ""
