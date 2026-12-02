@@ -41,13 +41,13 @@ Check these before you run either command:
 1. **The cluster was installed by Toolkit Manager.** Both commands need `env/<name>/kubeconfig.yaml`, which `install kubernetes` writes. Without it they stop and tell you to install the cluster first.
 2. **The installer host reaches the API server** at `https://<control-plane-ip>:6443`, not only the nodes over SSH. Without that access, both stop before Kubespray runs.
 3. **The installer host can SSH to the new node** with the node's `ssh_user`/`ssh_key` from `nodes.yaml` (or the file-wide `nodes_ssh_user`/`nodes_ssh_key`), without a password prompt. `add-node` tests this before it asks you to confirm. If it fails, authorize the key (for example with `ssh-copy-id`) and retry.
-4. **ERAG is not deployed** (see [What's not supported](#whats-not-supported)).
+4. **Intel® Chatbot Toolkit is not deployed** (see [What's not supported](#whats-not-supported)).
 
 ## What's supported
 
 | Scenario | Supported? |
 |---|---|
-| Installer-managed cluster, no ERAG deployed | Yes |
+| Installer-managed cluster, no Chatbot Toolkit deployed | Yes |
 | Adding worker node(s) via `add-node` | Yes |
 | A control-plane node that is also a worker (an identical entry under both `nodes_control_plane` and `nodes_workers`) | Yes, as long as it stays in both lists — `add-node`/`remove-node` treat it as control-plane: changing its role (worker on/off) is not something they do, and deleting it from both lists is a control-plane removal (refused) |
 | Removing worker node(s) via `remove-node` | Yes |
@@ -59,7 +59,7 @@ Check these before you run either command:
 | BYO cluster (`existing_kubernetes` set in `global_config.yaml`) | A bring-your-own cluster is not managed by Kubespray at all |
 | Adding control-plane/etcd node(s) via `add-node` | Kubespray's `scale.yml` cannot add control-plane/etcd members |
 | Removing control-plane/etcd node(s) via `remove-node` | Refused: see [Control-plane nodes are not removed](#control-plane-nodes-are-not-removed) |
-| Cluster with ERAG deployed | Both actions only ever touch the `kubernetes` component — ERAG's own Helm/pipeline config is never re-applied, so any node-specific placement it relies on isn't accounted for. Both refuse when any ERAG-only namespace (`rag-ui`, `chat-history`, `edp`, `fingerprint`, `vdb`, `erag-gateway`, `auth-apisix`) exists |
+| Cluster with Chatbot Toolkit deployed | Both actions only ever touch the `kubernetes` component — its own Helm/pipeline config is never re-applied, so any node-specific placement it relies on isn't accounted for. Both refuse when any Chatbot Toolkit-only namespace (`rag-ui`, `chat-history`, `edp`, `fingerprint`, `vdb`, `erag-gateway`, `auth-apisix`) exists |
 | Hand-edited inventory (`env/<name>/inventory/hosts.yaml`, no `nodes.yaml`) | Both actions find their target node(s), SSH details and control-plane membership from `nodes.yaml`; without it they stop before doing anything. Convert the inventory to `nodes.yaml` first |
 | Star racks (`topology: star`) | The spokes reach each other through the hub, so a spoke added or removed changes the hub's fabric and every spoke's routes. Both refuse a star rack before doing anything |
 | On a rack: control-plane, etcd or storage nodes, and an edit that changes the nodes that stay | See [Rack-scale](#rack-scale) |
@@ -212,7 +212,7 @@ Not checked, and each would currently only surface as a Kubespray failure partwa
 - **`nodes.yaml`, the inventory and the cluster must agree.** `add-node` refuses while a joined node is missing from `nodes.yaml` (its prep pass would drop that node from the inventory). `remove-node` refuses a node that is no longer in the inventory (Kubespray could not reach it), and a `nodes.yaml` that also lists nodes not yet joined (its post pass would put them in the inventory and the NFS exports).
 - **Health after `remove-node`** is judged against the findings from before the removal: only new problems fail the command, and pods the drain evicted get a minute to be scheduled.
 - **Fails closed when the cluster can't be read.** If `kubectl` can't list the cluster's nodes or namespaces, both actions stop with the error rather than diffing `nodes.yaml` against an empty list. `remove-node` does the same for PodDisruptionBudgets and the preflight simulation: a check that didn't run refuses the removal, it never passes it.
-- **ERAG guard** — both actions refuse when ERAG is deployed (see [What's not supported](#whats-not-supported)).
+- **Chatbot Toolkit guard** — both actions refuse when Intel® Chatbot Toolkit is deployed (see [What's not supported](#whats-not-supported)).
 - **Control-plane removal is refused** — see [Control-plane nodes are not removed](#control-plane-nodes-are-not-removed).
 - Inventory regeneration is deliberately deferred until *after* `remove-node.yml` succeeds, so Kubespray always gets a node it can still reach.
 - **Workload visibility before you confirm** — lists real (non-DaemonSet, non-static-pod) workloads running on the node(s) about to be removed, so a model or service that's only running there doesn't get evicted as a surprise.

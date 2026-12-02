@@ -86,7 +86,7 @@ nri_deployment_profile: "siblings"
 ```
 
 `nri_cpu_balloons` is a **platform-layer** component: `install platform` (and
-`install inference`/`install erag`, which pull in the platform layer) installs or
+`install inference`/`install chatbot`, which pull in the platform layer) installs or
 re-applies it, and `teardown platform` removes it. `teardown inference` keeps
 it, because every pod on the node is placed in a balloon, not only model pods.
 Each of these installs re-applies the role, so a changed `nri_deployment_profile`

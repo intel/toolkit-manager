@@ -192,7 +192,7 @@ def test_u1_labels_exactly_what_the_component_created(tmp_path):
     cm = api.add("ConfigMap", "app-cm", "app")
     secret = api.add("Secret", "app-secret", "app")
     deploy = api.add("Deployment", "web", "app")
-    declared = api.add("Secret", "erag-credentials", "app")
+    declared = api.add("Secret", "chattool-credentials", "app")
     other = api.add("ConfigMap", "other-cm", "app")
     cron = api.add("Secret", "cron-made", "app")
     manifest = doc("ConfigMap", "chart-cm", "app")
@@ -212,7 +212,7 @@ def test_u1_labels_exactly_what_the_component_created(tmp_path):
     record(p, type="release", name="app", namespace="app")
     with open(own._record_file(p["state_file"]), "a") as f:
         f.write(json.dumps({"type": "object", "uid": other, "component": "other"}) + "\n")
-    p["declared"] = {"app": [{"kind": "Secret", "name": "erag-credentials"}]}
+    p["declared"] = {"app": [{"kind": "Secret", "name": "chattool-credentials"}]}
 
     result = own.label(api, p, Module())
 

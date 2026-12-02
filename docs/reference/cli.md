@@ -73,16 +73,16 @@ hand.
 
 Create a new environment directory (`env/<name>/`, everything one deployment needs) and seed it
 with configuration for the specified layer. It also downloads (clones) the repositories the layer
-comes from into `ext/`. The layer name (`inference`, `erag`, `agent-toolkit`: the ones with a
+comes from into `ext/`. The layer name (`inference`, `chatbot`, `agent-toolkit`: the ones with a
 manifest in `configs/repos/`) determines which repositories are cloned and which configs are
 seeded; an unknown name is refused with the list of valid ones.
 
 ```bash
 ./toolkit_manager.sh init inference                    # standard inference stack
-./toolkit_manager.sh init erag                         # inference + Intel® Chatbot Toolkit (default chatqna flavour)
-./toolkit_manager.sh init erag --flavour docsum        # Intel® Chatbot Toolkit with the docsum pipeline preset
+./toolkit_manager.sh init chatbot                      # inference + Intel® Chatbot Toolkit (default chatqna flavour)
+./toolkit_manager.sh init chatbot --flavour docsum     # Intel® Chatbot Toolkit with the docsum pipeline preset
 ./toolkit_manager.sh init agent-toolkit                # inference + Intel® Agent Toolkit
-./toolkit_manager.sh init erag --env prod              # create env/prod/ instead of env/local/
+./toolkit_manager.sh init chatbot --env prod           # create env/prod/ instead of env/local/
 ./toolkit_manager.sh init inference --upgrade          # move already-cloned repos to the revisions pinned now
 ```
 
@@ -90,9 +90,9 @@ Creates (a file that already exists is never overwritten; you see `exists, skipp
 - `env/<name>/global_config.yaml` — main settings; edit this before installing
 - `env/<name>/nodes.yaml` — the machines to install on (IPs, SSH user and key); edit it for more than one node
 - `env/<name>/inventory/hosts.yaml` — Ansible inventory; points at this machine by default
-- `env/<name>/config.<layer>.yaml` — one per layer the environment holds (for example `config.inference.yaml`, `config.erag.yaml`, `config.agent-toolkit.yaml`)
+- `env/<name>/config.<layer>.yaml` — one per layer the environment holds (for example `config.inference.yaml`, `config.chatbot.yaml`, `config.agent-toolkit.yaml`)
 - `env/<name>/models.yaml` — the model catalog `model-manager` reads, copied from the inference repository
-- `env/<name>/.solutions.yaml` — records which layers this env was created for; do not edit it
+- `env/<name>/.solutions.yaml` — records which layers this env was created for; do not edit it (one exception: [moving an `erag` install](../deployment/upgrade.md))
 - `env/<name>/logs/` — where every later command writes its log
 
 Running `init` again for another layer adds that layer to the same environment. `--flavour` picks a
@@ -123,8 +123,8 @@ Deploy components. Dependencies are resolved automatically.
 # A single component on its own, nothing else
 ./toolkit_manager.sh install metallb --only --env local
 
-# Opt-in Intel® Chatbot Toolkit (run `init erag` first)
-./toolkit_manager.sh install erag --env local
+# Opt-in Intel® Chatbot Toolkit (run `init chatbot` first)
+./toolkit_manager.sh install chatbot --env local
 
 # Opt-in Intel® Agent Toolkit (run `init agent-toolkit` first)
 ./toolkit_manager.sh install agent-toolkit --env local
@@ -136,12 +136,12 @@ Deploy components. Dependencies are resolved automatically.
 ./toolkit_manager.sh install inference --env local -- -vvv
 
 # Run past a refusing upgrade check (the run is recorded as forced)
-./toolkit_manager.sh install erag --env local --force
+./toolkit_manager.sh install chatbot --env local --force
 ```
 
 What happens:
 
-1. The installer checks the target exists. A solution layer (`erag`, `agent-toolkit`, …) must have
+1. The installer checks the target exists. A solution layer (`chatbot`, `agent-toolkit`, …) must have
    been added to this environment with `init` first, or it stops and tells you the `init` command.
 2. If there is no cluster yet (no `env/<name>/kubeconfig.yaml`), it builds one with Kubespray
    first. On later runs it finds the cluster and skips that step.
@@ -166,7 +166,7 @@ refuses a blocking verdict. See [Upgrade a Layer](../deployment/upgrade.md).
 | `infrastructure` | `kubernetes`, `storage`; plus `kata_containers` (`kata_containers_enabled`) and the `fabric_*` rack-scale networking components (`rack_scale_enabled`) when switched on |
 | `platform` | `cert_manager`, `istio`, `metallb`, `gateway` (also accepted as `envoy_gateway`), `postgresql`, `keycloak`, `object_store`, `seaweedfs`, `observability`, `metrics_server`, `node_feature_discovery`, `nri_cpu_balloons`, `intel_gpu_plugin` (Intel GPU nodes only); plus `headlamp`, `keda` and `velero` when switched on, and `nvidia_gpu_operator` / `gpu_observability` on rack-scale |
 | `inference` | `keycloak_config`, `envoy_ai_gateway`, `kserve`, `llm_services`; plus `litellm` and `langfuse` (with `auth_type: litellm_vkey` or `litellm_enabled: true`), and `vllm_sr` when switched on. Comes from the inference repository |
-| `erag` | The Intel® Chatbot Toolkit components (vector databases, document ingestion, chat UI, …). Comes from its repository; opt-in |
+| `chatbot` | The Intel® Chatbot Toolkit components (vector databases, document ingestion, chat UI, …). Comes from its repository; opt-in |
 | `agent-toolkit` | The Intel® Agent Toolkit components (agent sandboxes, memory stores, …). Comes from its repository; opt-in |
 | `<component>` | Any single component name, for example `kserve`, `observability` or `metallb` |
 
@@ -194,10 +194,10 @@ Teardown deletes what `install` labelled with `toolkit-manager.intel.com/env` an
 ./toolkit_manager.sh teardown keycloak --only --env local
 
 # Remove the Intel® Chatbot Toolkit (keeps platform and inference)
-./toolkit_manager.sh teardown erag --env local
+./toolkit_manager.sh teardown chatbot --env local
 
-# Destroy the cluster without uninstalling erag from it first
-./toolkit_manager.sh teardown infrastructure --skip erag --env local
+# Destroy the cluster without uninstalling chatbot from it first
+./toolkit_manager.sh teardown infrastructure --skip chatbot --env local
 ```
 
 What to expect:
@@ -221,7 +221,7 @@ It changes nothing.
 ```bash
 ./toolkit_manager.sh validate inference --env local
 ./toolkit_manager.sh validate kserve --env local
-./toolkit_manager.sh validate erag --env local
+./toolkit_manager.sh validate chatbot --env local
 ```
 
 Checks are implemented per-component as `tasks/validate.yaml` (asserts, connectivity, replica
@@ -331,7 +331,7 @@ See [Upgrade a Layer](../deployment/upgrade.md#backup-and-restore).
 | `--flavour <name>` | (init only) Select a preset for the layer being inited (e.g., `chatqna`, `docsum`) |
 | `--upgrade` | (init only) Move already-cloned `ext/` repos onto the revisions the manifests pin now. Refuses on local changes; never rewrites your configs |
 | `--only` | (`install`, `teardown`, `validate`) Act on the target alone, without the components it depends on (install) or that depend on it (teardown) |
-| `--skip <names>` | (`install`, `teardown`, `validate`) Comma-separated layers or components to leave out of the plan (e.g., `--skip erag` to tear down the cluster without uninstalling erag first) |
+| `--skip <names>` | (`install`, `teardown`, `validate`) Comma-separated layers or components to leave out of the plan (e.g., `--skip chatbot` to tear down the cluster without uninstalling chatbot first) |
 | `--force` | (`install`, `teardown`, `add-node`, `remove-node`) Skip the confirmation prompt (required in CI, where there is no terminal to answer it). On `install`, also run past a refusing upgrade check, recorded as forced |
 | `--dry-run` | (`add-node`/`remove-node` only) Print the computed node changes and the Kubespray command, then exit. `remove-node` also prints where each pod would move |
 | `--node-lost` | (`remove-node` only) For a node that is already `NotReady`: no PodDisruptionBudget check, the drain is given up after 60 s, and the node is not reset over SSH. The capacity check still runs. Refused if the node is still `Ready` |
