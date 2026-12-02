@@ -22,7 +22,7 @@ repos:
   - layer: "chatbot"
     url: "https://github.com/intel/chatbot-toolkit"
     dest: "chatbot-toolkit"
-    rev: "6fa81aa0a9852cbf195317d45bfe8648ebc7a955" # v3.1.0-rc.1
+    rev: "release-3.1"
     deployment_subdir: "deployment"
     config_dir: "pipelines"
     default_flavour: "chatqna"
