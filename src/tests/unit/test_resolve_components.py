@@ -177,8 +177,8 @@ def _headlamp_installs(variables):
 
 
 @pytest.mark.parametrize("variables, installed", [
-    ({}, False),
-    ({"headlamp_enabled": True}, True),
+    ({}, True),
+    ({"headlamp_enabled": False}, False),
     ({"headlamp_enabled": True, "cluster_distribution": "openshift"}, False),
     ({"headlamp_enabled": True, "existing_kubernetes": ""}, True),
     ({"headlamp_enabled": True, **_BYO}, False),
@@ -198,8 +198,9 @@ def test_preflight_resolves_headlamp_through_the_role():
     assert task["ansible.builtin.include_role"]["tasks_from"] == "resolve.yaml"
 
 
-def test_template_defaults_turn_on_headlamp_and_envoy_gateway_upgrade():
-    defaults = _yaml("configs/defaults/global_config.yaml")
-    assert defaults["headlamp_enabled"] is True
-    assert defaults["envoy_gateway_upgrade"] is True
-    assert "llm_services_deploy_models" not in defaults
+def test_envoy_gateway_upgrade_defaults_on():
+    assert _yaml("roles/envoy_gateway/defaults/main.yaml")["envoy_gateway_upgrade"] is True
+
+
+def test_template_leaves_llm_services_deploy_models_to_the_layer():
+    assert "llm_services_deploy_models" not in _yaml("configs/defaults/global_config.yaml")

@@ -108,7 +108,7 @@ config:
         - type: container
           id: container-parser
       resource:
-        k8s.cluster.name: "{{ kubernetes_cluster_name | default('inference-cluster') }}"
+        k8s.cluster.name: "{{ kubernetes_cluster_name | default('cluster.local') }}"
 
   # ── Processors ──────────────────────────────────────────────────────────────
   processors:
