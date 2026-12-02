@@ -76,22 +76,6 @@ Switches without a file named live in `env/<name>/config.agent-toolkit.yaml`. Co
 
 ---
 
-## AgentSysPerf (optional)
-
-[AgentSysPerf](https://github.com/intel/agentsysperf) benchmarks agents on this cluster. It records scored Terminal-Bench runs and concurrency ladders with their system cost, and shows them on its own dashboard, Grafana and Langfuse. `init agent-toolkit` clones it, unmodified, into `ext/agentsysperf`; the Agent Toolkit sets it up when you switch it on:
-
-1. In `env/<env>/config.agent-toolkit.yaml`, set `agentsysperf_enabled: true`. An env created before this release has no AgentSysPerf section there: add the line, and run `init agent-toolkit` once more to clone it.
-2. Install as usual: `./toolkit_manager.sh install agent-toolkit`.
-
-The dashboard is at `https://agent-sysperf.<base_domain_name>/`, behind Keycloak sign-in for the platform admin group. Run a benchmark from the checkout:
-
-```bash
-cd ext/agentsysperf
-helm install smoke deploy/chart -n agent-sandbox-system -f deploy/chart/presets/smoke.yaml
-```
-
-Settings, what the install adds and teardown: [AgentSysPerf in the Agent Toolkit](https://github.com/intel/agent-toolkit/blob/main/docs/agentsysperf.md).
-
 ## Teardown
 
 ```bash

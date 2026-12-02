@@ -1,0 +1,34 @@
+---
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+# =============================================================================
+# Layer manifest — agent-sysperf (AgentSysPerf agent benchmarking)
+# =============================================================================
+# inference and agent-toolkit mirror repos.agent-toolkit.yaml, so an env with both layers
+# shares one checkout of each.
+
+repos:
+  - layer: "inference"
+    url: "https://github.com/intel/enterprise-inference"
+    dest: "enterprise.ai-inference"
+    rev: "main"
+    deployment_subdir: ""
+    config_dir: ""
+    default_flavour: ""
+    model_catalog: "model_manager/models.yaml"
+
+  - layer: "agent-toolkit"
+    url: "https://github.com/intel/enterprise-agent-toolkit"
+    dest: "enterprise.agent-toolkit"
+    rev: "main"
+    deployment_subdir: ""
+    config_dir: ""
+    default_flavour: ""
+
+  - layer: "agent-sysperf"
+    url: "https://github.com/intel/agentsysperf"
+    dest: "agentsysperf"
+    rev: "main"
+    deployment_subdir: "deploy/toolkit-manager"
+    config_dir: ""
+    default_flavour: ""

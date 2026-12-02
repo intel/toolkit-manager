@@ -181,6 +181,17 @@ Keep the admin key to yourself; give each application or agent its own virtual k
 
 More: [Getting Started with Intel® Chatbot Toolkit](docs/getting-started/chatbot-toolkit.md) (prerequisites, sign-in, pipelines).
 
+### AgentSysPerf
+
+**What you get:** agent benchmarks on the agent toolkit (scored Terminal-Bench runs, concurrency ladders) with their system cost, on a dashboard at `https://agent-sysperf.inteltoolkits.ai` and in Grafana and Langfuse.
+
+```bash
+./toolkit_manager.sh init agent-sysperf
+./toolkit_manager.sh install agent-sysperf
+```
+
+More: [Getting Started with AgentSysPerf](docs/getting-started/agent-sysperf.md) (settings to set before the first install, running a benchmark, known limitations).
+
 ---
 
 ## Remove or start again

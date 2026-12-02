@@ -14,6 +14,7 @@ Start with the table. Each row is one job and one page. The sections under it ar
 | Deploy a model and call it | [Deploy a model](getting-started/deploy-models.md) |
 | Install the Intel® Agent Toolkit | [Getting Started with the Agent Toolkit](getting-started/agent-toolkit.md) |
 | Install the Intel® Chatbot Toolkit | [Getting Started with the Chatbot Toolkit](getting-started/chatbot-toolkit.md) |
+| Benchmark agents on the Agent Toolkit | [Getting Started with AgentSysPerf](getting-started/agent-sysperf.md) |
 | Install step by step, with a bastion host or a chosen auth type | [Deployment Guide](deployment/install-platform.md) |
 | Spread the cluster over several machines, or use my own cluster | [Multi-node and BYO cluster](deployment/multi-node.md) |
 | Add or remove nodes on a running cluster | [Node scaling](deployment/node-scaling.md) |
@@ -60,6 +61,7 @@ Do these in order: prerequisites, getting started, then a model.
 | [Deploy a model](getting-started/deploy-models.md) | Deploying, accessing and managing models with `model-manager` |
 | [Getting Started with the Agent Toolkit](getting-started/agent-toolkit.md) | Agent sandboxes, memory stores and the LiteLLM gateway on top of inference |
 | [Getting Started with the Chatbot Toolkit](getting-started/chatbot-toolkit.md) | Vector database, document ingestion and chat UI on top of inference |
+| [Getting Started with AgentSysPerf](getting-started/agent-sysperf.md) | Agent benchmarks (Terminal-Bench, concurrency ladders) with their system cost, on top of the agent toolkit |
 
 ## Other ways to install
 
