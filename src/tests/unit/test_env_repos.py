@@ -34,19 +34,19 @@ def setup(tmp_path, recorded, clones):
     for dest, layer in clones.items():
         clone(tmp_path, dest, layer)
     (tmp_path / "repos").mkdir()
-    (tmp_path / "repos/repos.erag.yaml").write_text(
+    (tmp_path / "repos/repos.chatbot.yaml").write_text(
         "repos:\n  - {layer: inference, url: u, dest: inference-toolkit}\n"
-        "  - {layer: erag, url: u, dest: chatbot-toolkit}\n")
+        "  - {layer: chatbot, url: u, dest: chatbot-toolkit}\n")
     env = tmp_path / "env/e"
     env.mkdir(parents=True)
-    rows = "".join(f"  - {{name: {n}, repo: {r}, seeded_by: erag}}\n" for n, r in recorded.items())
+    rows = "".join(f"  - {{name: {n}, repo: {r}, seeded_by: chatbot}}\n" for n, r in recorded.items())
     (env / ".solutions.yaml").write_text(f"schema: 2\nlayers:\n{rows}")
 
 
 def test_roles_and_registry_come_only_from_recorded_repos(tmp_path):
-    setup(tmp_path, {"inference": "inference-toolkit", "erag": "chatbot-toolkit"},
-          {"inference-toolkit": "inference", "chatbot-toolkit": "erag", "enterprise.ai-erag": "erag", "other": "x"})
-    r = sh(tmp_path, 'ensure_repos erag; echo "$ANSIBLE_ROLES_PATH"; echo "$ENV_REPOS"; '
+    setup(tmp_path, {"inference": "inference-toolkit", "chatbot": "chatbot-toolkit"},
+          {"inference-toolkit": "inference", "chatbot-toolkit": "chatbot", "enterprise.ai-erag": "chatbot", "other": "x"})
+    r = sh(tmp_path, 'ensure_repos chatbot; echo "$ANSIBLE_ROLES_PATH"; echo "$ENV_REPOS"; '
                      "_merged_components | yq -r '.components[].name' | grep '^c_'")
     assert r.returncode == 0, r.stderr
     roles, repos, *names = r.stdout.splitlines()
@@ -71,19 +71,19 @@ def test_a_run_without_a_record_reads_no_clone(tmp_path):
 
 
 def test_record_on_a_moved_repo_names_the_init_that_fixes_it(tmp_path):
-    setup(tmp_path, {"inference": "inference-toolkit", "erag": "enterprise.ai-erag"},
-          {"inference-toolkit": "inference", "enterprise.ai-erag": "erag"})
+    setup(tmp_path, {"inference": "inference-toolkit", "chatbot": "enterprise.ai-erag"},
+          {"inference-toolkit": "inference", "enterprise.ai-erag": "chatbot"})
     r = sh(tmp_path, "ensure_repos inference")
     assert r.returncode == 1
-    assert "ext/enterprise.ai-erag for layer 'erag', but this release clones it into ext/chatbot-toolkit" in r.stderr
-    assert "init erag --upgrade --env e" in r.stderr
+    assert "ext/enterprise.ai-erag for layer 'chatbot', but this release clones it into ext/chatbot-toolkit" in r.stderr
+    assert "init chatbot --upgrade --env e" in r.stderr
 
 
 def test_missing_repo_names_the_layer_that_seeded_it(tmp_path):
-    setup(tmp_path, {"inference": "inference-toolkit", "erag": "chatbot-toolkit"}, {"inference-toolkit": "inference"})
+    setup(tmp_path, {"inference": "inference-toolkit", "chatbot": "chatbot-toolkit"}, {"inference-toolkit": "inference"})
     (tmp_path / "repos/repos.inference.yaml").write_text("repos:\n  - {layer: inference, url: u, dest: inference-toolkit}\n")
     r = sh(tmp_path, "ensure_repos inference")
-    assert r.returncode == 1 and "init erag --env e" in r.stderr
+    assert r.returncode == 1 and "init chatbot --env e" in r.stderr
 
 
 @pytest.fixture
