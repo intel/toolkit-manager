@@ -56,11 +56,9 @@
 
         - name: "keycloak | Install Keycloak CRDs"
           kubernetes.core.k8s:
-            src: "{{ keycloak_k8s_resources_base }}/{{ keycloak_version }}/kubernetes/{{ item }}"
+            src: "{{ keycloak_k8s_resources_base }}/{{ keycloak_version }}/kubernetes/{{ item }}-v1.yml"
             state: present
-          loop:
-            - keycloaks.k8s.keycloak.org-v1.yml
-            - keycloakrealmimports.k8s.keycloak.org-v1.yml
+          loop: "{{ __keycloak_crds }}"
 
         # ── Operator ──────────────────────────────────────────────────────────────────
 

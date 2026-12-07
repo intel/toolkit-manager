@@ -7,8 +7,8 @@
 # Each consumer gets its own database + credentials.
 # =============================================================================
 
-# CNPG Operator
-cnpg_version: "0.25.0"
+# CNPG Operator: chart 0.29.2 → operator 1.30.2
+cnpg_version: "0.29.2"
 cnpg_namespace: "cnpg-system"
 cnpg_helm_repo: "https://cloudnative-pg.github.io/charts"
 
@@ -16,8 +16,10 @@ cnpg_helm_repo: "https://cloudnative-pg.github.io/charts"
 postgresql_namespace: "postgresql"
 postgresql_cluster_name: "postgresql"
 postgresql_instances: 1
-postgresql_version: "17"
-postgresql_image: "ghcr.io/cloudnative-pg/postgresql:{{ postgresql_version }}"
+postgresql_version: "17.12"
+# Pinned build; every database uses C collation, so the OS base can change safely.
+# "system" keeps python3, which provision_db.py needs on a re-run.
+postgresql_image: "ghcr.io/cloudnative-pg/postgresql:{{ postgresql_version }}-system-trixie"
 postgresql_storage: "10Gi"
 postgresql_storage_class: ""          # empty = default StorageClass
 
@@ -31,7 +33,7 @@ postgresql_databases:
   - name: keycloak
     user: keycloak
   # Inference add-ons, created only when enabled. Foreign vars (canonical owner:
-  # enterprise-inference config.inference.yaml): auth_type, litellm_enabled,
+  # inference-toolkit config.inference.yaml): auth_type, litellm_enabled,
   # langfuse_enabled. Keep in step with the litellm/langfuse gates in its components.yaml.
   - name: litellm
     user: litellm

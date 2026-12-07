@@ -183,6 +183,8 @@
               affinity: "{{ _platform_affinity | default({}) }}"
           # ── Grafana ─────────────────────────────────────────────────────────
           grafana:
+            image:
+              tag: "{{ observability_grafana_image_tag }}"
             adminUser: "{{ observability_grafana_admin_user }}"
             adminPassword: "{{ observability_grafana_admin_password }}"
             affinity: "{{ _platform_affinity | default({}) }}"
@@ -210,6 +212,8 @@
             # from ALL namespaces so inference-layer dashboards (llm-inference)
             # are picked up without manual import.
             sidecar:
+              image:
+                tag: "{{ observability_sidecar_image_tag }}"
               dashboards:
                 enabled: true
                 searchNamespace: ALL
@@ -319,7 +323,15 @@
         timeout: "{{ helm_timeout }}"
         values:
           deploymentMode: SingleBinary
+          sidecar:
+            image:
+              tag: "{{ observability_sidecar_image_tag }}"
+          lokiCanary:
+            image:
+              tag: "{{ observability_loki_image_tag }}"
           loki:
+            image:
+              tag: "{{ observability_loki_image_tag }}"
             auth_enabled: false
             commonConfig:
               replication_factor: 1
@@ -424,7 +436,10 @@
         wait: "{{ helm_wait }}"
         timeout: "{{ helm_timeout }}"
         values:
+          # Chart config minus the opencensus receiver, which Tempo 2.9.5 rejects.
+          config: "{{ _obs_tempo_config }}"
           tempo:
+            tag: "{{ observability_tempo_image_tag }}"
             reportingEnabled: false
             receivers:
               otlp:
