@@ -59,7 +59,7 @@ openshift_prerequisites:
     layers: [platform]
     package: servicemeshoperator3
     channel: stable
-    version: "3.5.0"
+    version: "3.5.1"
     apis: [sailoperator.io/v1]
     instances:
       - {api_version: sailoperator.io/v1, kind: Istio, name: default, conditions: {Ready: "True"}}
@@ -131,7 +131,7 @@ openshift_prerequisites:
     when: "{{ keda_enabled | default(false) | bool }}"
     package: openshift-custom-metrics-autoscaler-operator
     channel: stable
-    version: "2.19.0-4"
+    version: "2.20.2-1"
     namespace: openshift-keda
     apis: [keda.sh/v1alpha1]
     instances:
@@ -226,7 +226,7 @@ openshift_prerequisites:
     when: "{{ observability_enabled | default(true) | bool }}"
     package: tempo-product
     channel: stable
-    version: "0.22.0-5"
+    version: "0.22.0-6"
     apis: [tempo.grafana.com/v1alpha1]
 
   - name: opentelemetry
