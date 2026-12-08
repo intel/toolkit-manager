@@ -189,8 +189,7 @@ volume.
 ## What you have to configure
 
 The array topology goes in `env/<name>/global_config.yaml`, created by
-`./toolkit_manager.sh init <layer> --env <name>`. The "NetApp ONTAP" block in
-`configs/defaults/global_config.yaml` is the same list, commented out, with inline notes.
+`./toolkit_manager.sh init <layer> --env <name>`. Add the settings below to it.
 
 Settings that belong to a solution layer rather than to the array live in that layer's
 own config. For Intel® Chatbot Toolkit that is `env/<name>/config.chatbot.yaml`, seeded from the
