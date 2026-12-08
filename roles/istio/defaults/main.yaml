@@ -20,7 +20,7 @@ istio_mtls_permissive_exceptions:
 
 # Helm
 istio_helm_repo_name: "istio"
-istio_helm_repo_url: "https://istio-release.storage.googleapis.com/charts"
+istio_helm_repo_url: "https://istio-release.r2.istio.io/charts"
 istio_helm_chart_name: "istio"
 istio_helm_chart_directory: "{{ playbook_dir }}/../charts/istio"
 istio_helm_release_name: "istio"
