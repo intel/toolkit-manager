@@ -6,9 +6,9 @@ How to prepare a customer-owned OpenShift cluster with Red Hat OpenShift AI, ins
 
 On OpenShift the installer does not provision cluster-wide services. You install the operators from the marketplace and create their cluster-level instances. The installer then checks that everything is in place and deploys only application-scoped resources into its own namespaces.
 
+The installer [detects OpenShift](#platform-detection), [checks the prerequisites](#prerequisite-check) and deploys the platform, inference and eRAG layers with OpenShift-specific settings, as described below. See [Validated environment](#validated-environment) for what has been tested and [Known gaps](#known-gaps) for what is not covered yet.
+
 > [!WARNING]
-> **Preview: OpenShift support is not yet complete.** The installer [detects OpenShift](#platform-detection), [checks the prerequisites](#prerequisite-check) and deploys the platform, inference and eRAG layers with OpenShift-specific settings, as described below. What is still missing is listed in [Known gaps](#known-gaps).
->
 > **Do not run `./toolkit_manager.sh teardown infrastructure` against an OpenShift cluster.** It has not been validated there: `storage` is marked `teardown: role` and runs its role's own teardown. `teardown erag`, `teardown inference` and `teardown platform` have been: they delete only what `install` labelled (see [Ownership labels](../reference/adding-solutions.md#ownership-labels)) and leave the operators, their CRDs and the admin's namespaces. An env installed before the ownership labels existed still runs its roles' own teardowns, some of which delete CRDs by API group (for example `gateway.networking.k8s.io` or `monitoring.coreos.com`); on OpenShift those CRDs belong to the cluster and to OpenShift AI, so do not tear such an env down.
 
 ---
@@ -367,7 +367,7 @@ The requirements live in `configs/openshift_prerequisites.yaml`, one entry per r
 
 ## Known gaps
 
-The installer does not support all of the flow above yet. The blocking items stop a successful install today.
+What the installer does not cover on OpenShift yet. None of it stops an install; the blocking item is about teardown.
 
 | Area | Today | Needed | Blocking |
 |---|---|---|---|

@@ -69,7 +69,7 @@ Do these in order: prerequisites, getting started, then a model.
 | [Multi-node and BYO cluster](deployment/multi-node.md) | Several machines, or an existing cluster |
 | [Node scaling](deployment/node-scaling.md) | `add-node` and `remove-node` on a provisioned cluster |
 | [Rack-scale deployment](deployment/rack-scale.md) | The rack profile, star, Clos and L2 topologies, Ceph on the fabric, GPU nodes |
-| [Deploy on OpenShift](deployment/openshift.md) | Preparing an OpenShift and OpenShift AI cluster, then installing on top (preview) |
+| [Deploy on OpenShift](deployment/openshift.md) | Preparing an OpenShift and OpenShift AI cluster, then installing on top |
 | [NetApp ONTAP and Trident](deployment/netapp-ontap.md) | Trident and ONTAP as the storage backend |
 | [Upgrade a layer](deployment/upgrade.md) | Upgrading through `install`, the upgrade checks, backup, restore and rollback |
 
