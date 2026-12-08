@@ -6,7 +6,7 @@ How to prepare a customer-owned OpenShift cluster with Red Hat OpenShift AI, ins
 
 On OpenShift the installer does not provision cluster-wide services. You install the operators from the marketplace and create their cluster-level instances. The installer then checks that everything is in place and deploys only application-scoped resources into its own namespaces.
 
-The installer [detects OpenShift](#platform-detection), [checks the prerequisites](#prerequisite-check) and deploys the platform, inference and eRAG layers with OpenShift-specific settings, as described below. See [Validated environment](#validated-environment) for what has been tested and [Known gaps](#known-gaps) for what is not covered yet.
+The installer [detects OpenShift](#platform-detection), [checks the prerequisites](#prerequisite-check) and deploys the platform, inference and chatbot layers with OpenShift-specific settings, as described below. See [Validated environment](#validated-environment) for what has been tested and [Known gaps](#known-gaps) for what is not covered yet.
 
 > [!WARNING]
 > **Do not tear down an env installed before the ownership labels existed.** Its roles run their own teardowns, some of which delete CRDs by API group (for example `gateway.networking.k8s.io` or `monitoring.coreos.com`); on OpenShift those CRDs belong to the cluster and to OpenShift AI. An env installed with the labels tears down only what `install` labelled (see [Ownership labels](../reference/adding-solutions.md#ownership-labels)) and leaves the operators, their CRDs and the admin's namespaces. `teardown infrastructure` only removes the installer's `workload-class` node labels: `kubernetes` leaves a BYO cluster alone, and `storage` leaves the cluster's StorageClass (`custom` is user-managed). A run on a cluster is still pending.
@@ -18,7 +18,7 @@ The installer [detects OpenShift](#platform-detection), [checks the prerequisite
 | Owner | Installs | Examples |
 |---|---|---|
 | **Cluster admin (you), from the marketplace** | Operators, plus the cluster-scoped singleton each one needs | LVMS + `LVMCluster`, cert-manager, Service Mesh 3 + `Istio`/`IstioCNI`/`ZTunnel`, CloudNativePG, Red Hat build of Keycloak, NFD + `NodeFeatureDiscovery`, LWS, Custom Metrics Autoscaler + `KedaController`, OpenShift AI + `DataScienceCluster`, Loki, Logging, Tempo, OpenTelemetry and Grafana operators, user-workload monitoring |
-| **Installer (`toolkit_manager.sh`)** | Resources scoped to the application, in namespaces it creates and labels | CNPG `Cluster`, `Keycloak` instance and realm, `ServiceMonitor`/`PodMonitor`, `LokiStack`, `ClusterLogForwarder`, `TempoMonolithic`, `OpenTelemetryCollector`, `Grafana`, LiteLLM, Langfuse, inference models, eRAG applications |
+| **Installer (`toolkit_manager.sh`)** | Resources scoped to the application, in namespaces it creates and labels | CNPG `Cluster`, `Keycloak` instance and realm, `ServiceMonitor`/`PodMonitor`, `LokiStack`, `ClusterLogForwarder`, `TempoMonolithic`, `OpenTelemetryCollector`, `Grafana`, LiteLLM, Langfuse, inference models, Intel® Chatbot Toolkit applications |
 
 The rule: **the installer never installs, upgrades, or deletes an operator, a CRD, or a cluster singleton that it did not create, and never changes the cluster's configuration** (for example `cluster-monitoring-config`). Anything the installer creates carries the ownership labels (`toolkit-manager.intel.com/env`, `/layer`, `/component`), and teardown removes only labelled objects (see the warning above for the exceptions).
 
@@ -26,7 +26,7 @@ The rule: **the installer never installs, upgrades, or deletes an operator, a CR
 
 ## Validated environment
 
-Tested on 2026-11-24 with OpenShift Container Platform 4.22.17 on a single node (RHCOS, CRI-O), with the operator versions in [Prerequisites](#prerequisites), Service Mesh 3 in ambient mode and `istio_enabled: true`: install and teardown of the platform, inference and eRAG layers. Multi-node clusters are expected to work if they have a ReadWriteMany StorageClass (ODF CephFS or Trident) and `storage_custom_rwx: true` ([step 1](#1-storage-default-storageclass)). They have not been validated yet.
+Tested on 2026-11-24 with OpenShift Container Platform 4.22.17 on a single node (RHCOS, CRI-O), with the operator versions in [Prerequisites](#prerequisites), Service Mesh 3 in ambient mode and `istio_enabled: true`: install and teardown of the platform, inference and chatbot layers. Multi-node clusters are expected to work if they have a ReadWriteMany StorageClass (ODF CephFS or Trident) and `storage_custom_rwx: true` ([step 1](#1-storage-default-storageclass)). They have not been validated yet.
 
 ---
 
@@ -116,7 +116,7 @@ The operator watches only its own namespace, so install it **into `keycloak`**, 
 
 Autoscaling uses KEDA instead of the Prometheus Adapter that the installer deploys on vanilla Kubernetes; on OpenShift the `custom.metrics.k8s.io` API must not be taken over. With `keda_enabled: true`, install the operator from the marketplace **into `openshift-keda`** (all namespaces): the installer does not install KEDA on OpenShift, and preflight fails without it. The operator creates the `KedaController` named `keda` in `openshift-keda`; if it does not, create it as the guide describes. Its status must reach `Installation Succeeded`.
 
-The eRAG layer needs the operator too, whatever `keda_enabled` says: with eRAG's `hpa_enabled` (the default) its text extractor scales on KEDA, and the eRAG install stops if the cluster has no `scaledobjects.keda.sh`. Set `keda_enabled: true` so that preflight checks the operator before the platform layer runs.
+The chatbot layer needs the operator too, whatever `keda_enabled` says: with the chatbot layer's `hpa_enabled` (the default) its text extractor scales on KEDA, and the chatbot install stops if the cluster has no `scaledobjects.keda.sh`. Set `keda_enabled: true` so that preflight checks the operator before the platform layer runs.
 
 ### 8. Node Feature Discovery
 
@@ -249,7 +249,7 @@ To skip detection, set `cluster_distribution` in `global_config.yaml` to `opensh
 Create an environment and point it at the cluster. Use a kubeconfig whose context has `cluster-admin`.
 
 ```bash
-./toolkit_manager.sh init platform --env ocp     # init inference / init erag for the layers above
+./toolkit_manager.sh init platform --env ocp     # init inference / init chatbot for the layers above
 ```
 
 There is no OpenShift-specific configuration: the same `global_config.yaml` works on Kubernetes and OpenShift. In `env/ocp/global_config.yaml`, set only what describes this cluster:
@@ -372,7 +372,7 @@ What the installer does not cover on OpenShift yet. None of it stops an install;
 | Area | Today | Needed | Blocking |
 |---|---|---|---|
 | **Teardown of old envs** | Envs installed before the ownership labels run their roles' own teardowns, some of which delete CRDs by API group | Never delete CRDs the installer did not create | **Yes**, for those envs: do not tear them down |
-| **Autoscaling** | eRAG's `app_hpa` (Prometheus Adapter HPAs) is skipped on OpenShift. Only eRAG's text extractor scales, on the Custom Metrics Autoscaler ([step 7](#7-custom-metrics-autoscaler)) | The other HPAs on the Custom Metrics Autoscaler and user-workload monitoring | No |
-| **Mesh capture of crash-looping pods** | With `istio_enabled: true`, istio-cni captures a pod only once a process in it runs. A pod whose first outgoing call to a STRICT port fails and exits before it is captured restarts in a loop and is never captured | Capture pods before they start (CNI chaining). Today each known case is worked around: SeaweedFS S3 accepts plain TCP for Tempo, and eRAG's data-consistency Jobs wait for ztunnel in an init container | No |
+| **Autoscaling** | The chatbot layer's `app_hpa` (Prometheus Adapter HPAs) is skipped on OpenShift. Only its text extractor scales, on the Custom Metrics Autoscaler ([step 7](#7-custom-metrics-autoscaler)) | The other HPAs on the Custom Metrics Autoscaler and user-workload monitoring | No |
+| **Mesh capture of crash-looping pods** | With `istio_enabled: true`, istio-cni captures a pod only once a process in it runs. A pod whose first outgoing call to a STRICT port fails and exits before it is captured restarts in a loop and is never captured | Capture pods before they start (CNI chaining). Today each known case is worked around: SeaweedFS S3 accepts plain TCP for Tempo, and the chatbot layer's data-consistency Jobs wait for ztunnel in an init container | No |
 | **CPU pinning (NRI balloons) and tensor parallelism** | OpenShift AI cannot annotate the pods of an `LLMInferenceService`, so every model pod (`kserve.io/component=workload`) lands in the `model-balloon-tp1` balloon and gets the CPUs of one NUMA node. Only TP=1 models are supported | Pick the balloon by the model's TP size | No (TP>1 models run with too few CPUs) |
 | **NRI plugin sync** | If a CRI-O sync with the NRI plugin fails (`failed to synchronize plugin` in the CRI-O journal), the plugin gets no container events and new pods run unpinned. The installer restarts the plugin after it applies the node policy, which is when this happens; after a policy change of your own, restart it by hand: `oc delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons` | Detect a failed sync and restart the plugin | No |

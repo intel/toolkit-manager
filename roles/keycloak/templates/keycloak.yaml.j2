@@ -6,6 +6,12 @@ metadata:
   namespace: {{ keycloak_namespace }}
 spec:
   instances: {{ keycloak_instances }}
+{% if _keycloak_from_olm | bool %}
+  env:
+    # CVE-2026-114938: the RHBK image is the admin's; off until it ships a fixed JDK.
+    - name: JAVA_OPTS_APPEND
+      value: "-XX:-UseBASE64Intrinsics"
+{% endif %}
   ingress:
     enabled: false
   hostname:

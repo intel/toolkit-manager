@@ -65,7 +65,7 @@ To create a scoped virtual key (its own models, budget and expiry), see [Virtual
 The inference repo ships a helper that finds the gateway, reads the Keycloak client credentials from the cluster, and fetches a token:
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 # Sets: TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL (already right for subdomain or path mode)
 ```
 
@@ -721,4 +721,4 @@ The rare cases:
 
 Files behind the auth flow above:
 - Envoy Gateway `SecurityPolicy`: `roles/envoy_gateway/templates/security-policy.yaml.j2`
-- Keycloak realm and client: `ext/enterprise.ai-inference/roles/keycloak_config/`
+- Keycloak realm and client: `ext/inference-toolkit/roles/keycloak_config/`

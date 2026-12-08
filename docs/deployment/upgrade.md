@@ -7,25 +7,40 @@ already deployed **is** the upgrade. Before anything changes, the installer read
 records about each layer, compares it with the release you are installing, runs the upgrade checks,
 and either goes ahead or refuses with the command that fixes the problem.
 
-In short, to upgrade a solution layer such as the Intel® Chatbot Toolkit (`erag`):
+> [!NOTE]
+> From Toolkit Manager 2.0 the `ext/` folders carry the repository names: `ext/inference-toolkit`,
+> `ext/chatbot-toolkit`, `ext/agent-toolkit`. An env provisioned under the old names
+> (`ext/enterprise.ai-inference`, `ext/enterprise.ai-erag`, `ext/enterprise.agent-toolkit`) is refused
+> until you run `init <layer> --upgrade` for it. That clones the new folders, points the env's record at
+> them, and rewrites `ext/<old>/` paths in its configs (such as `deployment_dir`) to `ext/<new>/`. Run it
+> for every env in the checkout. A run only loads the repos its env's record names, so the old
+> folders are ignored and can be deleted once no env uses them.
 
-1. **Back up** the layer with the release that is installed now: `./run_backup.sh backup erag --env prod`
+In short, to upgrade a solution layer such as the Intel® Chatbot Toolkit (`chatbot`):
+
+1. **Back up** the layer with the release that is installed now: `./run_backup.sh backup chatbot --env prod`
    (see [Backup and restore](#backup-and-restore)).
-2. **Move the checkout** to the new release, then run `./toolkit_manager.sh init erag --env prod --upgrade`
+2. **Move the checkout** to the new release, then run `./toolkit_manager.sh init chatbot --env prod --upgrade`
    to move the layer's repositories in `ext/` to the revisions it pins.
-3. **Install**: `./toolkit_manager.sh install erag --env prod`. Read the check lines it prints
+3. **Install**: `./toolkit_manager.sh install chatbot --env prod`. Read the check lines it prints
    first; a refusal changes nothing and names the fix.
-4. **Check** the result: `./toolkit_manager.sh validate erag --env prod`.
+4. **Check** the result: `./toolkit_manager.sh validate chatbot --env prod`.
 
-The [worked example](#worked-example-intel-chatbot-toolkit-300--310) below goes through these
-steps with real output.
+Upgrades cover installs of 3.1.0 or later. An older install (layer `erag`) needs a fresh reinstall:
+tear it down with the release that installed it, then install this one. Its data is not carried over.
+In the env, move your settings from `config.erag.yaml` into the `config.chatbot.yaml` that
+`init chatbot` seeds, then delete `config.erag.yaml` and remove the `erag` entry under `layers:` in
+`.solutions.yaml`.
+
+The [worked example](#worked-example-intel-chatbot-toolkit-310--320) below goes through these
+steps with example output.
 
 Upgrade one layer at a time, bottom up — there is no single command that upgrades the whole stack:
 
 ```bash
 ./toolkit_manager.sh install platform  --env prod
 ./toolkit_manager.sh install inference --env prod
-./toolkit_manager.sh install erag      --env prod
+./toolkit_manager.sh install chatbot   --env prod
 ```
 
 ---
@@ -71,7 +86,7 @@ there is no saved configuration to compare with yet, and this run saves it.
 Whether a `blocking` verdict stops the run depends on the layer, not on the check:
 
 - A layer that declares `supports.upgrade: true` on its `layers` entry (today: Intel® Chatbot
-  Toolkit, layer `erag`) is **refused** before anything changes, when the run is an `upgrade`,
+  Toolkit, layer `chatbot`) is **refused** before anything changes, when the run is an `upgrade`,
   `downgrade` or `conflict`. The line reads `blocking (gating)`. A `blocking` verdict from the
   layer's own checks refuses every run class, `fresh` included.
 - Every other layer — including `infrastructure`, `platform` and `inference` — only **warns**: the
@@ -81,7 +96,7 @@ A refusal lists every gating check with its reason and the fix:
 
 ```text
 Upgrade checks refuse this install; nothing was changed.
-  - erag upgrade-path: erag 3.0.0 is outside upgrade_base_version >=3.1.0,<3.2.0. Resolve: install erag from a release whose upgrade_base_version covers 3.0.0, then this one (--env prod)
+  - chatbot upgrade-path: chatbot 3.1.0 is outside upgrade_base_version >=3.2.0,<3.3.0. Resolve: install chatbot from a release whose upgrade_base_version covers 3.1.0, then this one (--env prod)
 To run anyway, add --force; the run is then recorded as forced.
 ```
 
@@ -89,8 +104,8 @@ To run anyway, add --force; the run is then recorded as forced.
 
 - `install <layer> --force` runs past every refusal. All checks still run; the deployment record and
   the upgrade report then carry `forced: true` and `forcedChecks: [<layer>/<check>, …]`.
-- `--only` narrows what is installed, never what is checked: `install erag --only` refuses the same
-  way `install erag` does.
+- `--only` narrows what is installed, never what is checked: `install chatbot --only` refuses the same
+  way `install chatbot` does.
 - With no Velero deployed there is no backup to find. `-e upgrade_without_velero=true` lets the
   upgrade run without a restore point; the line reads `blocking (gating, bypassed)` and the run is
   recorded as forced, as with `--force`. A cluster that does not answer while the backups are looked
@@ -109,7 +124,7 @@ layer starts and when it ends:
 
 ```yaml
 version: 3.1.0                  # installed version (null until a run completes)
-layer: erag
+layer: chatbot
 targetVersion: null             # set while a run is in progress
 status: complete                # in-progress | complete | halted | deleting
 startedAt: '2026-10-28T17:46:10Z'
@@ -129,12 +144,9 @@ installedBy:
 - Only a run that covers the whole layer writes it; `install <component> --only` leaves it alone.
 - A layer teardown marks it `deleting`, then deletes it. A teardown that fails leaves `deleting`
   behind, so the next install of that layer is a `conflict` until the teardown is run again.
-- A record still written by a solution itself (Intel® Chatbot Toolkit 3.0.0, nested
-  `deployment:` block) is read as it is; when the solution's newer release declares
-  `supports.upgrade`, the installer replaces it with this shape on its first write.
 
 ```bash
-kubectl -n default get configmap erag-deployment-manifest -o jsonpath='{.data.manifest\.yaml}'
+kubectl -n default get configmap chatbot-deployment-manifest -o jsonpath='{.data.manifest\.yaml}'
 ```
 
 ### The upgrade report
@@ -170,10 +182,10 @@ beside its `components.yaml` (Intel® Chatbot Toolkit: `deployment/backup_profil
 own layers have none.
 
 ```bash
-./run_backup.sh backup  erag --env prod
-./run_backup.sh list    erag --env prod      # one line per backup; marks the one restore picks
-./run_backup.sh restore erag --env prod      # asks first; --force where there is no terminal
-./run_backup.sh restore erag --env prod --from <backup-name>
+./run_backup.sh backup  chatbot --env prod
+./run_backup.sh list    chatbot --env prod      # one line per backup; marks the one restore picks
+./run_backup.sh restore chatbot --env prod      # asks first; --force where there is no terminal
+./run_backup.sh restore chatbot --env prod --from <backup-name>
 ```
 
 `run_backup.sh` passes the env's configs and kubeconfig the way `toolkit_manager.sh` does, logs to
@@ -183,7 +195,7 @@ It runs `playbooks/backup.yaml`, which can also be called directly:
 ```bash
 .venv/bin/ansible-playbook -i env/prod/inventory/hosts.yaml \
   -e env_dir=$(pwd)/env/prod -e @env/prod/global_config.yaml \
-  playbooks/backup.yaml -e target=erag -e backup_action=backup|restore|list \
+  playbooks/backup.yaml -e target=chatbot -e backup_action=backup|restore|list \
   [-e backup_confirm=yes] [-e velero_restore_from=<backup-name>] [-e backup_force=true]
 ```
 
@@ -239,20 +251,20 @@ its pod restarted.
 
 ---
 
-## Worked example: Intel® Chatbot Toolkit 3.0.0 → 3.1.0
+## Worked example: Intel® Chatbot Toolkit 3.1.0 → 3.2.0
 
-Starting point: platform and inference at 1.1.0, `erag` 3.0.0 installed with documents, a chat history
-and users; its 3.0.0 record is in the solution's own shape.
+Starting point: platform at 1.1.0, inference at 1.2.0, `chatbot` 3.1.0 installed with documents, a
+chat history and users.
 
 ```bash
-# 1. Back up with the installed (3.0.0) checkout
-./run_backup.sh backup erag --env prod
+# 1. Back up with the installed (3.1.0) checkout
+./run_backup.sh backup chatbot --env prod
 
 # 2. Move the checkout to the new release
-./toolkit_manager.sh init erag --env prod --upgrade
+./toolkit_manager.sh init chatbot --env prod --upgrade
 
 # 3. Upgrade
-./toolkit_manager.sh install erag --env prod
+./toolkit_manager.sh install chatbot --env prod
 ```
 
 Step 3 prints, before anything changes (shortened: the `compatibility` and `config-tracking` lines
@@ -263,28 +275,26 @@ infrastructure: reinstall (1.1.0 -> 1.1.0)
   version-change: pass — reinstall
 platform: reinstall (1.1.0 -> 1.1.0)
   version-change: pass — reinstall
-inference: fresh (none -> 1.1.0)
-  version-change: pass — fresh
-erag: upgrade (3.0.0 -> 3.1.0)
+inference: reinstall (1.2.0 -> 1.2.0)
+  version-change: pass — reinstall
+chatbot: upgrade (3.1.0 -> 3.2.0)
   version-change: pass — upgrade
-  upgrade-path: pass — 3.0.0 is in >=3.0.0,<3.1.0
-  backup-freshness: pass — backup backup-erag-20261028t183459, completed 2026-10-28T17:36:43Z
+  upgrade-path: pass — 3.1.0 is in >=3.1.0,<3.2.0
+  backup-freshness: pass — backup backup-chatbot-20261028t183459, completed 2026-10-28T17:36:43Z
 ```
 
-(`inference` is `fresh` because its earlier release recorded no version.) The run ends with
-`erag-deployment-manifest` at `version: 3.1.0, status: complete` in the shape above and one report,
-`env/prod/reports/erag-upgrade-report-<UTC>.yaml`.
+The run ends with `chatbot-deployment-manifest` at `version: 3.2.0, status: complete` in the shape
+above and one report, `env/prod/reports/chatbot-upgrade-report-<UTC>.yaml`.
 
-What refuses an `erag` upgrade, before any change and with the records left as they were. Each case
-was shown with a release made to trip it, so the versions and ranges in these lines are that release's,
-not 3.1.0's (whose `version.yaml` passes, as above):
+What refuses a `chatbot` upgrade, before any change and with the records left as they were. The
+versions and ranges are examples of a release that trips each check:
 
 | Cause | Release installed | Line |
 |---|---|---|
-| a release skipped | 3.2.0, upgrading from `>=3.1.0,<3.2.0`, over 3.0.0 | `upgrade-path: blocking (gating) — erag 3.0.0 is outside upgrade_base_version >=3.1.0,<3.2.0` |
-| no backup, or too old | 3.1.0 | `backup-freshness: blocking (gating) — no Completed backup of erag 3.0.0 in the last 6 h` |
-| older release | 3.0.9 over 3.1.0 | `version-change: blocking (gating) — downgrade 3.1.0 -> 3.0.9` |
-| unfinished run towards another version | 3.1.0, while a run towards 3.1.1 was interrupted | `version-change: blocking (gating) — a run towards 3.1.1 is in-progress; this release is 3.1.0` |
+| a release skipped | 3.3.0, upgrading from `>=3.2.0,<3.3.0`, over 3.1.0 | `upgrade-path: blocking (gating) — chatbot 3.1.0 is outside upgrade_base_version >=3.2.0,<3.3.0` |
+| no backup, or too old | 3.2.0 | `backup-freshness: blocking (gating) — no Completed backup of chatbot 3.1.0 in the last 6 h` |
+| older release | 3.1.9 over 3.2.0 | `version-change: blocking (gating) — downgrade 3.2.0 -> 3.1.9` |
+| unfinished run towards another version | 3.2.0, while a run towards 3.2.1 was interrupted | `version-change: blocking (gating) — a run towards 3.2.1 is in-progress; this release is 3.2.0` |
 
 An `inference` upgrade from 1.1.0 to 1.2.0 runs with advisory lines only, since `inference` does not declare `supports.upgrade`; it still writes its report.
 

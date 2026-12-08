@@ -8,6 +8,9 @@
 # Optional vars:
 #   target:            layer or component name(s), comma-separated — required by
 #                      includes/resolve_target.yaml, not read here
+#   _env_repos:        ext/ repos the env's record names, comma-separated (set by
+#                      toolkit_manager.sh). ext/ is shared by every env, so only these
+#                      are read. Unset: every repo under ext/
 #
 # Output:
 #   components, layers:  the merged registry (this repository + ext/ manifests)
@@ -92,15 +95,22 @@
   register: _ext_dir
 
 - name: "Preflight - Discover ext component manifests"
+  vars:
+    _preflight_ext_roots: >-
+      {{ [playbook_dir ~ '/../ext'] if _env_repos is not defined
+         else (_env_repos | split(',') | reject('equalto', '')
+               | map('regex_replace', '^', playbook_dir ~ '/../ext/') | list) }}
   ansible.builtin.find:
-    paths: "{{ playbook_dir }}/../ext"
+    paths: "{{ _preflight_ext_roots }}"
     patterns: components.yaml
     recurse: true
     file_type: file
     follow: true
     excludes: ['.git', 'node_modules', '.venv']
   register: _ext_manifests
-  when: _ext_dir.stat.isdir | default(false)
+  when:
+    - _ext_dir.stat.isdir | default(false)
+    - _preflight_ext_roots | length > 0
 
 # Defined even with no ext/ manifest: the upgrade checks read it on a core-only checkout.
 - name: "Preflight - No layer directories yet"

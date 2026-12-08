@@ -22,9 +22,9 @@ COMPONENT = f"{PREFIX}/component"
 
 
 class ApiException(Exception):
-    def __init__(self, status, reason=""):
+    def __init__(self, status, reason="", body=None):
         super().__init__(status)
-        self.status, self.reason, self.body = status, reason, None
+        self.status, self.reason, self.body = status, reason, body
 
 
 @pytest.fixture(autouse=True)
@@ -45,6 +45,8 @@ RESOURCES = [
     ("apiextensions.k8s.io", "v1", "customresourcedefinitions", "CustomResourceDefinition", False),
     ("cert-manager.io", "v1", "certificates", "Certificate", True),
     ("serving.knative.dev", "v1", "services", "Service", True),
+    ("admissionregistration.k8s.io", "v1", "validatingwebhookconfigurations", "ValidatingWebhookConfiguration", False),
+    ("serving.kserve.io", "v1", "llminferenceserviceconfigs", "LLMInferenceServiceConfig", True),
 ]
 
 
@@ -190,7 +192,7 @@ def test_u1_labels_exactly_what_the_component_created(tmp_path):
     cm = api.add("ConfigMap", "app-cm", "app")
     secret = api.add("Secret", "app-secret", "app")
     deploy = api.add("Deployment", "web", "app")
-    declared = api.add("Secret", "erag-credentials", "app")
+    declared = api.add("Secret", "chattool-credentials", "app")
     other = api.add("ConfigMap", "other-cm", "app")
     cron = api.add("Secret", "cron-made", "app")
     manifest = doc("ConfigMap", "chart-cm", "app")
@@ -210,7 +212,7 @@ def test_u1_labels_exactly_what_the_component_created(tmp_path):
     record(p, type="release", name="app", namespace="app")
     with open(own._record_file(p["state_file"]), "a") as f:
         f.write(json.dumps({"type": "object", "uid": other, "component": "other"}) + "\n")
-    p["declared"] = {"app": [{"kind": "Secret", "name": "erag-credentials"}]}
+    p["declared"] = {"app": [{"kind": "Secret", "name": "chattool-credentials"}]}
 
     result = own.label(api, p, Module())
 
@@ -453,6 +455,43 @@ def test_list_fails_on_other_errors(status):
         own._list(api, {"base": "/api/v1", "resource": "secrets"})
 
 
+WEBHOOK_DOWN = ('Internal error occurred: failed calling webhook "webhook.cert-manager.io": failed to call webhook: '
+                'Post "https://cert-manager-webhook.cert-manager.svc:443/validate?timeout=30s": '
+                'dial tcp 10.233.0.10:443: connect: connection refused')
+
+
+@pytest.mark.parametrize("errors, slept, fails", [
+    ([(500, WEBHOOK_DOWN)] * 2, [2, 4], False),
+    ([(500, WEBHOOK_DOWN)] * 6, [2, 4, 8, 16, 32], True),
+    ([(500, "etcdserver: leader changed")], [], True),
+    ([(403, WEBHOOK_DOWN)], [], True),
+])
+def test_label_retries_only_a_webhook_that_is_not_ready(tmp_path, monkeypatch, errors, slept, fails):
+    api, p = FakeApi(), params(tmp_path)
+    own.snapshot(api, p, Module())
+    cert = api.add("Certificate", "istio-ca", "cert-manager")
+    record(p, type="object", uid=cert, kind="Certificate", name="istio-ca", namespace="cert-manager")
+    pending, sleeps, call_api = [], [], api.call_api
+    for status, message in errors:
+        pending.append(ApiException(status))
+        pending[-1].body = json.dumps({"message": message}).encode()
+
+    def flaky(path, method, **kw):
+        if method == "PATCH" and pending:
+            raise pending.pop(0)
+        return call_api(path, method, **kw)
+
+    monkeypatch.setattr(api, "call_api", flaky)
+    monkeypatch.setattr(own.time, "sleep", sleeps.append)
+    if fails:
+        with pytest.raises(ApiException):
+            own.label(api, p, Module())
+    else:
+        own.label(api, p, Module())
+        assert api.labels(cert)[COMPONENT] == "app"
+    assert sleeps == slept
+
+
 def test_teardown_snapshot_without_a_baseline_writes_nothing(tmp_path):
     api, p = FakeApi(), params(tmp_path, teardown=True)
     result = own.snapshot(api, p, Module())
@@ -535,3 +574,32 @@ def test_labels_added_to_an_existing_namespace_are_restored(tmp_path):
     assert api.exists(ns)
     assert api.labels(ns) == {"team": "a"}
     assert result["restored"] == ["Namespace customer: istio.io/dataplane-mode"]
+
+
+MINE = {f"{PREFIX}/env": "local", COMPONENT: "kserve"}
+DENIED = json.dumps({"message": 'admission webhook "llminferenceserviceconfig.kserve-webhook-server.v1alpha2.validator"'
+                                ' denied the request: well-known config kserve/decode cannot be deleted'})
+
+
+class GuardedApi(FakeApi):
+    """KServe's webhook: refuses to delete the well-known configs while it is there."""
+
+    def call_api(self, path, method, *args, **kwargs):
+        guarded = path.endswith("/llminferenceserviceconfigs/decode")
+        if method == "DELETE" and guarded and any(o["res"][3] == "ValidatingWebhookConfiguration" for o in self.objects):
+            self.calls.append((method, path))
+            raise ApiException(403, body=DENIED)
+        return super().call_api(path, method, *args, **kwargs)
+
+
+def test_webhooks_deleted_before_the_custom_resources_they_guard(tmp_path):
+    api, p = GuardedApi(), params(tmp_path, component="kserve")
+    api.add("LLMInferenceServiceConfig", "decode", "kserve", labels=MINE)
+    api.add("ValidatingWebhookConfiguration", "kserve-webhook", labels=MINE)
+    api.add("Deployment", "kserve-controller", "kserve", labels=MINE)
+
+    result = own.delete(api, p, Module())
+
+    assert result["left"] == []
+    deletes = [path.rsplit("/", 1)[1] for method, path in api.calls if method == "DELETE"]
+    assert deletes == ["kserve-webhook", "decode", "kserve-controller"]

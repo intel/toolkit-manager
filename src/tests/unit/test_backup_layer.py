@@ -18,16 +18,16 @@ from backup_layer import (  # noqa: E402
     restore_layer_selector,
 )
 
-LAYERS = ["infrastructure", "platform", "inference", "erag"]
+LAYERS = ["infrastructure", "platform", "inference", "chatbot"]
 LAYER_DIRS = {
-    "inference": "/repo/ext/enterprise.ai-inference",
-    "erag": "/repo/ext/enterprise.ai-erag/deployment",
+    "inference": "/repo/ext/inference-toolkit",
+    "chatbot": "/repo/ext/chatbot-toolkit/deployment",
 }
 
 
 def test_profile_sits_beside_the_layers_components_yaml():
-    assert backup_profile_path("erag", LAYER_DIRS) == "/repo/ext/enterprise.ai-erag/deployment/backup_profile.yaml"
-    assert backup_profile_path("inference", LAYER_DIRS) == "/repo/ext/enterprise.ai-inference/backup_profile.yaml"
+    assert backup_profile_path("chatbot", LAYER_DIRS) == "/repo/ext/chatbot-toolkit/deployment/backup_profile.yaml"
+    assert backup_profile_path("inference", LAYER_DIRS) == "/repo/ext/inference-toolkit/backup_profile.yaml"
 
 
 @pytest.mark.parametrize("layer", ["platform", "infrastructure", "nosuch"])
@@ -36,11 +36,11 @@ def test_layer_without_its_own_repository_has_no_profile_path(layer):
 
 
 def test_no_ext_directory_means_no_profile_path():
-    assert backup_profile_path("erag", None) == ""
+    assert backup_profile_path("chatbot", None) == ""
 
 
 def test_restore_leaves_every_other_layer_out():
-    selector = restore_layer_selector("erag", LAYERS, "toolkit-manager.intel.com/layer")
+    selector = restore_layer_selector("chatbot", LAYERS, "toolkit-manager.intel.com/layer")
     assert selector == {"matchExpressions": [{
         "key": "toolkit-manager.intel.com/layer",
         "operator": "NotIn",
@@ -49,8 +49,8 @@ def test_restore_leaves_every_other_layer_out():
 
 
 def test_restore_of_the_only_layer_needs_no_selector():
-    assert restore_layer_selector("erag", ["erag"], "k") is None
-    assert restore_layer_selector("erag", [], "k") is None
+    assert restore_layer_selector("chatbot", ["chatbot"], "k") is None
+    assert restore_layer_selector("chatbot", [], "k") is None
 
 
 @pytest.mark.parametrize("recorded, checkout, matches", [
@@ -68,7 +68,7 @@ def test_checkout_matches_record(recorded, checkout, matches):
     assert checkout_matches_record(recorded, checkout) is matches
 
 
-VERSION_LABEL = "erag.example/version"
+VERSION_LABEL = "chatbot.example/version"
 
 
 def _backup(name, completed, version="3.0.0", phase="Completed"):
@@ -179,7 +179,7 @@ def test_backup_checks_the_version_it_labels_the_backup_with(tmp_path, version_y
     resolve = Path(__file__).resolve().parents[3] / "roles" / "backup" / "tasks" / "resolve_version.yaml"
     result = _run_play(tmp_path, {
         "hosts": "localhost", "connection": "local", "gather_facts": False,
-        "vars": {"backup_profile": profile, "backup_layer": "erag", "component_action": "backup",
+        "vars": {"backup_profile": profile, "backup_layer": "chatbot", "component_action": "backup",
                  "_bk_recorded_version": "3.0.0", "backup_force": force, "backup_labels": {},
                  "backup_checkout_bypass_label_key": BYPASS_LABEL, "backup_manage_command_prefix": "run %s"},
         "tasks": [{"ansible.builtin.include_tasks": str(resolve)}] + guard +

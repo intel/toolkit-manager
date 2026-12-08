@@ -12,9 +12,9 @@
 
 repos:
   - layer: "inference"
-    url: "https://github.com/intel/enterprise-inference"
-    dest: "enterprise.ai-inference"
-    rev: "main"
+    url: "https://github.com/intel/inference-toolkit"
+    dest: "inference-toolkit"
+    rev: "f2e8a935384e48edc90814cc57498f877e1112bc" # v1.2.0-rc.3
     deployment_subdir: ""
     config_dir: ""
     default_flavour: ""
