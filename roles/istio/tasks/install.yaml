@@ -23,6 +23,7 @@
         name: "{{ istio_helm_repo_name }}"
         repo_url: "{{ istio_helm_repo_url }}"
       register: helm_repo_add_result
+      when: not (istio_helm_repo_url is match("oci://"))
       until: helm_repo_add_result is succeeded
       retries: "{{ helm_retries }}"
       delay: 15
