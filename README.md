@@ -53,15 +53,15 @@ Install the layer you need on one machine with the default settings. The layers 
 
 ### Prepare the machine
 
+> [!NOTE]
+> The clone command below checks out the default branch (`main`). To use a specific release tag, replace it with `git clone --branch <tag> --depth 1 https://github.com/intel/toolkit-manager.git`, replacing `<tag>` with the release tag you want.
+
 ```bash
 git clone https://github.com/intel/toolkit-manager.git
 cd toolkit-manager
 ./toolkit_manager.sh configure      # once per machine (sudo, asks first): Python 3.11+, yq, kubectl, helm, .venv/
 ./toolkit_manager.sh init platform  # creates env/local/ with your settings
 ```
-
-> [!NOTE]
-> The clone command above checks out the default branch (`main`). To use a specific release tag, replace it with `git clone --branch <tag> --depth 1 https://github.com/intel/toolkit-manager.git`, replacing `<tag>` with the release tag you want.
 
 The defaults work as they are. Your settings are in `env/local/`. Edit `env/local/global_config.yaml` before you install if you are behind a proxy, want another domain or storage, or want API clients to sign in with LiteLLM virtual keys instead of Keycloak tokens (`auth_type: litellm_vkey`). The install reads these settings, so to change one later, edit it and run the install again → [Configuration Reference](docs/configuration/configuration.md#changing-values).
 
