@@ -40,6 +40,13 @@
     "webpack-dev-middleware": "7.4.6",
     "tar": "8.1.3",
     "i18next": "26.7.2",
+    "cross-spawn": "7.1.2",
+    "ws": "8.23.1",
+    "terser": "5.51.4",
+    "rimraf": {
+      ".": "5.0.10",
+      "glob": "14.0.7"
+    },
     "execa": {
       "cross-spawn": "6.0.10"
     },
