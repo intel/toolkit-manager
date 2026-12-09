@@ -14,7 +14,7 @@ repos:
   - layer: "inference"
     url: "https://github.com/intel/inference-toolkit"
     dest: "inference-toolkit"
-    rev: "f2e8a935384e48edc90814cc57498f877e1112bc" # v1.2.0-rc.3
+    rev: "3f41af56090616e58a3f60fb34dc91153b5ab0db" # v1.2.0-rc.4
     deployment_subdir: ""
     config_dir: ""
     default_flavour: ""
