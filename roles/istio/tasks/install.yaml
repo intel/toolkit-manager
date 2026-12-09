@@ -22,6 +22,8 @@
       kubernetes.core.helm_repository:
         name: "{{ istio_helm_repo_name }}"
         repo_url: "{{ istio_helm_repo_url }}"
+        # Hosts that installed before still have the old Istio repository URL under this name.
+        force_update: true
       register: helm_repo_add_result
       until: helm_repo_add_result is succeeded
       retries: "{{ helm_retries }}"
