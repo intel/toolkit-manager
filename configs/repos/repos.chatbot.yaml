@@ -22,7 +22,7 @@ repos:
   - layer: "chatbot"
     url: "https://github.com/intel/chatbot-toolkit"
     dest: "chatbot-toolkit"
-    rev: "65c074f475b6298dcc535acc110fcb851093804e" # release-3.1 - fix(benchmarks): run benchmark.py users in processes with asyncio (#257)
+    rev: "85f4bfabe12132091a247acbaca8d7f4f089a1f0" # release-3.1 - feat(vector_databases): prompt for Redis license, honor MSSQL_ACCEPT_EULA value (#281)
     deployment_subdir: "deployment"
     config_dir: "pipelines"
     default_flavour: "chatqna"
