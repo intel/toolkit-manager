@@ -13,7 +13,7 @@ repos:
   - layer: "inference"
     url: "https://github.com/intel/inference-toolkit"
     dest: "inference-toolkit"
-    rev: "3f41af56090616e58a3f60fb34dc91153b5ab0db" # v1.2.0-rc.4
+    rev: "3f41af56090616e58a3f60fb34dc91153b5ab0db" # v1.2.0
     deployment_subdir: ""
     config_dir: ""
     default_flavour: ""
@@ -22,7 +22,7 @@ repos:
   - layer: "chatbot"
     url: "https://github.com/intel/chatbot-toolkit"
     dest: "chatbot-toolkit"
-    rev: "85f4bfabe12132091a247acbaca8d7f4f089a1f0" # release-3.1 - feat(vector_databases): prompt for Redis license, honor MSSQL_ACCEPT_EULA value (#281)
+    rev: "fa2a42b9f79832edfea984305a18dcdb37d47043" # v3.1.0
     deployment_subdir: "deployment"
     config_dir: "pipelines"
     default_flavour: "chatqna"
