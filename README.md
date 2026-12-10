@@ -53,6 +53,9 @@ Install the layer you need on one machine with the default settings. The layers 
 
 ### Prepare the machine
 
+> [!NOTE]
+> The clone command below checks out the default branch (`main`). To use a specific release tag, replace it with `git clone --branch <tag> --depth 1 https://github.com/intel/toolkit-manager.git`, replacing `<tag>` with the release tag you want.
+
 ```bash
 git clone https://github.com/intel/toolkit-manager.git
 cd toolkit-manager
