@@ -10,13 +10,10 @@ istio_namespace: "istio-system"
 
 istio_mtls_mode: "STRICT"
 
-# Only the CA exception lives here — istio-csr bootstraps in istio_csr_namespace, a
-# genuine istio-role dependency. Every other mesh-edge / webhook exception is owned by
-# the component that creates the workload (its own role applies its PeerAuthentication
-# next to its ambient-label task), so nothing is pre-defined that may not be installed.
-istio_mtls_permissive_exceptions:
-  - name: default
-    namespace: "{{ istio_csr_namespace }}"
+# None by default: every mesh-edge / webhook exception is owned by the component that
+# creates the workload (its own role applies its PeerAuthentication next to its
+# ambient-label task), and istio-csr's namespace stays out of the mesh.
+istio_mtls_permissive_exceptions: []
 
 # Helm
 istio_helm_repo_name: "istio"
