@@ -5,12 +5,11 @@
 # Deploys the full observability stack into the platform layer:
 #   - kube-prometheus-stack  (Prometheus + Alertmanager + Grafana + Node Exporter + kube-state-metrics)
 #   - Grafana Loki           (log aggregation, monolithic mode)
-#   - Grafana Tempo          (distributed tracing, monolithic mode)
-#   - OpenTelemetry Collector (DaemonSet — collects logs/traces from all pods)
+#   - OpenTelemetry Collector (DaemonSet — collects logs from all pods)
 #   - Prometheus Adapter     (custom.metrics.k8s.io API for HPA autoscaling)
 #
 # All components run in the same namespace and share a single Grafana instance
-# that is pre-wired with Loki and Tempo datasources.
+# that is pre-wired with the Prometheus and Loki datasources.
 # =============================================================================
 
 observability_namespace: "monitoring"
@@ -26,55 +25,6 @@ observability_otel_helm_repo: "https://open-telemetry.github.io/opentelemetry-he
 observability_kube_prometheus_stack_version: "85.3.3"
 # Loki chart 6.55.0 (image tag below)
 observability_loki_version: "6.55.0"
-# Tempo chart 1.24.4 (image tag below)
-observability_tempo_version: "1.24.4"
-# The chart (1.24.4) default config with opencensus omitted from the receivers; keep in step on chart bumps.
-_obs_tempo_config: !unsafe |
-  memberlist:
-    cluster_label: "{{ .Release.Name }}.{{ .Release.Namespace }}"
-  multitenancy_enabled: {{ .Values.tempo.multitenancyEnabled }}
-  usage_report:
-    reporting_enabled: {{ .Values.tempo.reportingEnabled }}
-  compactor:
-    compaction:
-      block_retention: {{ .Values.tempo.retention }}
-  distributor:
-    receivers:
-      {{- toYaml (omit .Values.tempo.receivers "opencensus") | nindent 8 }}
-  ingester:
-    {{- toYaml .Values.tempo.ingester | nindent 6 }}
-  server:
-    {{- toYaml .Values.tempo.server | nindent 6 }}
-  storage:
-    {{- toYaml .Values.tempo.storage | nindent 6 }}
-  querier:
-    {{- toYaml .Values.tempo.querier | nindent 6 }}
-  query_frontend:
-    {{- toYaml .Values.tempo.queryFrontend | nindent 6 }}
-  overrides:
-    {{- toYaml .Values.tempo.overrides | nindent 6 }}
-    {{- if .Values.tempo.metricsGenerator.enabled }}
-  metrics_generator:
-    {{- if .Values.tempo.metricsGenerator.processor }}
-    processor:
-      {{- toYaml .Values.tempo.metricsGenerator.processor | nindent 8 }}
-    {{- end }}
-    {{- if .Values.tempo.metricsGenerator.registry }}
-    registry:
-      {{- toYaml .Values.tempo.metricsGenerator.registry | nindent 8 }}
-    {{- end }}
-    storage:
-      path: {{ .Values.tempo.metricsGenerator.storage.path | quote }}
-      {{- if .Values.tempo.metricsGenerator.storage.remote_write }}
-      remote_write:
-        {{- toYaml .Values.tempo.metricsGenerator.storage.remote_write | nindent 10 }}
-      {{- else }}
-      remote_write:
-        - url: {{ .Values.tempo.metricsGenerator.remoteWriteUrl }}
-      {{- end }}
-    traces_storage:
-      path: {{ .Values.tempo.metricsGenerator.traces_storage.path | quote }}
-    {{- end }}
 # OpenTelemetry Collector chart 0.153.0 (image tag below)
 observability_otel_collector_version: "0.153.0"
 # Prometheus Adapter 4.11.0
@@ -83,7 +33,6 @@ observability_prometheus_adapter_version: "4.11.0"
 observability_grafana_image_tag: "13.0.14"
 observability_sidecar_image_tag: "2.14.3"         # k8s-sidecar for Grafana and Loki
 observability_loki_image_tag: "3.6.23"            # Loki and its canary
-observability_tempo_image_tag: "2.9.5"
 observability_otel_collector_image_tag: "0.166.0"
 
 # ── Grafana ───────────────────────────────────────────────────────────────────
@@ -134,7 +83,7 @@ observability_prometheus_retention: "30d"
 observability_prometheus_storage_size: "50Gi"
 
 # ── Object store credentials (set at runtime from the backend's Secret) ──────
-# The backend role stores the loki/tempo keys in the object_store_credentials_secret
+# The backend role stores the loki keys in the object_store_credentials_secret
 # Secret in object_store_namespace (see roles/object_store). These and
 # seaweedfs_namespace / seaweedfs_release_name are cross-role vars; fallbacks
 # here so the role doesn't fail if global_config is missing them.
@@ -145,7 +94,6 @@ seaweedfs_release_name: "telemetry"
 # Chart object name prefix, as in roles/seaweedfs.
 _obs_seaweedfs_fullname: "{{ seaweedfs_release_name if 'seaweedfs' in seaweedfs_release_name else seaweedfs_release_name ~ '-seaweedfs' }}"
 object_store_loki_secret_key: ""
-object_store_tempo_secret_key: ""
 
 # ── Loki ─────────────────────────────────────────────────────────────────────
 # WAL + index cache PVC (chunks stored in the object store)
@@ -157,18 +105,14 @@ observability_loki_cache_enabled: false
 
 # ── Service ports (standard CNCF defaults — override only if your cluster differs) ──
 observability_loki_port: 3100
-observability_tempo_port: 3200
-observability_tempo_otlp_grpc_port: 4317
 observability_otel_grpc_port: 4317
 observability_otel_http_port: 4318
 observability_otel_metrics_port: 8889
 
 # ── Internal service URLs (derived from namespace + ports above) ──────────────
 observability_loki_url: "http://loki.{{ observability_namespace }}.svc.cluster.local:{{ observability_loki_port }}"
-observability_tempo_url: "http://tempo.{{ observability_namespace }}.svc.cluster.local:{{ observability_tempo_port }}"
-observability_tempo_otlp_url: "http://tempo.{{ observability_namespace }}.svc.cluster.local:{{ observability_tempo_otlp_grpc_port }}"
 
-# ── OTLP receiver endpoints (used by all instrumented services) ───────────────
+# ── OTLP receiver endpoints (Helm stack; services that push OTLP logs) ───────
 observability_otel_grpc_endpoint: "opentelemetry-collector.{{ observability_namespace }}.svc.cluster.local:{{ observability_otel_grpc_port }}"
 observability_otel_http_endpoint: "opentelemetry-collector.{{ observability_namespace }}.svc.cluster.local:{{ observability_otel_http_port }}"
 
@@ -189,12 +133,11 @@ observability_wait_timeout: "600s"
 
 # LokiStack size: 1x.pico is the smallest supported; 1x.demo for test clusters.
 observability_openshift_loki_size: "1x.pico"
-# Empty: the cluster's default StorageClass (LokiStack and Tempo need one named).
+# Empty: the cluster's default StorageClass (LokiStack needs one named).
 observability_openshift_storage_class: ""
 # Namespaces whose logs are collected; empty collects every application namespace
 # (all but openshift-*, kube-* and default), as the K8s collector does.
 observability_openshift_log_namespaces: []
-observability_openshift_tempo_wal_size: "10Gi"
 
 observability_openshift_thanos_url: "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091"
 # Grafana CR name. The operator names the objects after it: <name>-service,
@@ -209,12 +152,12 @@ observability_openshift_sidecar_image: "quay.io/kiwigrid/k8s-sidecar:{{ observab
 observability_openshift_instances:
   - {api_version: loki.grafana.com/v1, kind: LokiStack, name: logging-loki, condition: Ready}
   - {api_version: observability.openshift.io/v1, kind: ClusterLogForwarder, name: platform-logs, condition: Ready}
-  - {api_version: tempo.grafana.com/v1alpha1, kind: TempoMonolithic, name: tempo, condition: Ready}
-  - api_version: opentelemetry.io/v1beta1
-    kind: OpenTelemetryCollector
-    name: opentelemetry
-    ready: {api_version: apps/v1, kind: Deployment, name: opentelemetry-collector, condition: Available}
   - api_version: grafana.integreatly.org/v1beta1
     kind: Grafana
     name: "{{ observability_openshift_grafana_name }}"
     ready: {api_version: apps/v1, kind: Deployment, name: "{{ observability_openshift_grafana_name }}-deployment", condition: Available}
+# Traces instances earlier releases created (Tempo Operator, Red Hat build of
+# OpenTelemetry); install no longer does, teardown still deletes them.
+observability_openshift_legacy_instances:
+  - {api_version: opentelemetry.io/v1beta1, kind: OpenTelemetryCollector, name: opentelemetry}
+  - {api_version: tempo.grafana.com/v1alpha1, kind: TempoMonolithic, name: tempo}

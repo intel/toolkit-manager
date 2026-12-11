@@ -213,7 +213,7 @@ components:
     used_by: [observability, langfuse]
 
   # On OpenShift: instances of the operators the admin installed from OperatorHub
-  # (Loki, Logging, Tempo, OpenTelemetry, Grafana), metrics from user-workload
+  # (Loki, Logging, Grafana), metrics from user-workload
   # monitoring. See roles/observability/tasks/install_olm.yaml.
   - name: observability
     layer: platform

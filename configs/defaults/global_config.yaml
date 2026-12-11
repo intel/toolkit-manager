@@ -59,7 +59,7 @@ gateway_request_timeout: "600s"           # Envoy's 15s default is too short for
 # Keycloak and the gateway always install; these switch the rest on or off.
 
 istio_enabled: true                       # Istio ambient mesh: mTLS between services
-observability_enabled: true               # Grafana, Prometheus, Loki, Tempo
+observability_enabled: true               # Grafana, Prometheus, Loki
 # observability_prometheus_retention: "30d"
 # observability_prometheus_storage_size: "50Gi"
 metrics_server_enabled: true              # kubectl top, Headlamp CPU/memory; skipped if the cluster has one
@@ -81,7 +81,7 @@ storage_backend: local-path               # local-path (single node) | nfs | cep
 # storage_custom_storageclass: ""         # custom only, required
 # storage_custom_rwx: true                # custom only; false: RWO-only class (single node only)
 
-object_store_backend: "seaweedfs"         # S3 store for Loki, Tempo and Langfuse: seaweedfs | external
+object_store_backend: "seaweedfs"         # S3 store for Loki and Langfuse: seaweedfs | external
 seaweedfs_volume_storage_size: "10Gi"
 
 

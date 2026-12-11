@@ -1,10 +1,11 @@
 ---
 # =============================================================================
 # Observability — Teardown
-# The Helm stack goes in reverse install order: OTel Collector → Tempo → Loki →
-# kube-prometheus-stack. With _observability_from_olm only the instances
-# install_olm.yaml created go; the operators, their CRDs and the cluster's
-# monitoring belong to the admin and stay.
+# The Helm stack goes in reverse install order: OTel Collector → Loki →
+# kube-prometheus-stack, plus the Tempo earlier releases installed. With
+# _observability_from_olm only the instances install_olm.yaml created (and the
+# traces instances of earlier releases) go; the operators, their CRDs and the
+# cluster's monitoring belong to the admin and stay.
 # The telemetry SeaweedFS shares the namespace. While it stays (Langfuse still
 # uses it: used_by in configs/components.yaml), so does the namespace, and only
 # this role's own objects and PVCs go.
@@ -114,7 +115,7 @@
       failed_when: false
       when: _obs_otel_check.status is defined
 
-    # ── Tempo ─────────────────────────────────────────────────────────────────
+    # ── Tempo (installed by earlier releases) ─────────────────────────────────
 
     - name: "observability | Check Tempo release"
       kubernetes.core.helm_info:
@@ -220,7 +221,7 @@
         namespace: "{{ observability_namespace }}"
         state: absent
         wait: true
-      loop: "{{ observability_openshift_instances | reverse | list }}"
+      loop: "{{ observability_openshift_instances | reverse | list + observability_openshift_legacy_instances }}"
       loop_control:
         label: "{{ item.kind }} {{ item.name }}"
       failed_when: false
@@ -235,8 +236,8 @@
       loop:
         - {kind: ClusterRoleBinding, name: log-collector-collect-application-logs}
         - {kind: ClusterRoleBinding, name: log-collector-logging-collector-logs-writer}
-        - {kind: ClusterRoleBinding, name: otel-collector}
-        - {kind: ClusterRole, name: otel-collector}
+        - {kind: ClusterRoleBinding, name: otel-collector}  # earlier releases
+        - {kind: ClusterRole, name: otel-collector}  # earlier releases
         - {kind: ClusterRoleBinding, name: grafana-application-logs-view}
         - {kind: ClusterRoleBinding, name: grafana-cluster-monitoring-view}
         - {kind: ClusterRole, name: application-logs-view}
@@ -267,10 +268,10 @@
         _obs_os_own:
           - {apiVersion: v1, kind: ConfigMap, metadata: {name: grafana-dashboard-provider}}
           - {apiVersion: v1, kind: Secret, metadata: {name: logging-loki-s3}}
-          - {apiVersion: v1, kind: Secret, metadata: {name: tempo-s3}}
+          - {apiVersion: v1, kind: Secret, metadata: {name: tempo-s3}}  # earlier releases
           - {apiVersion: v1, kind: Secret, metadata: {name: grafana-datasources-token}}
           - {apiVersion: v1, kind: ServiceAccount, metadata: {name: log-collector}}
-          - {apiVersion: v1, kind: ServiceAccount, metadata: {name: otel-collector}}
+          - {apiVersion: v1, kind: ServiceAccount, metadata: {name: otel-collector}}  # earlier releases
           - {apiVersion: v1, kind: ServiceAccount, metadata: {name: grafana-datasources}}
       loop_control:
         label: "{{ item.kind }} {{ item.metadata.name }}"
