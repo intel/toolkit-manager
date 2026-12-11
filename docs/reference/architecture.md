@@ -465,8 +465,8 @@ All roles follow the same pattern: `defaults/main.yaml` for config, `tasks/main.
 | `keycloak` | Keycloak operator + instance and the platform realm for sign-in. On by default (`keycloak_enabled`). |
 | `headlamp` | Kubernetes web UI with Keycloak sign-in (on by default, `headlamp_enabled`) ([Headlamp](../configuration/headlamp.md)). |
 | `object_store` | The object store interface; selects the backend (`object_store_backend`: `seaweedfs` or `external`). |
-| `seaweedfs` | S3-compatible object storage for Loki, Tempo, Langfuse blob storage. |
-| `observability` | Prometheus + Grafana + Loki + Tempo + OpenTelemetry Collector stack ([Observability](../configuration/observability.md)). |
+| `seaweedfs` | S3-compatible object storage for Loki and Langfuse blob storage. |
+| `observability` | Prometheus + Grafana + Loki + OpenTelemetry Collector stack ([Observability](../configuration/observability.md)). |
 | `keda` | Event-driven autoscaling (opt-in, `keda_enabled`). |
 | `velero` | Cluster backups (opt-in, `velero_enabled`; needs snapshot-capable storage). |
 | `nvidia_gpu_operator`, `gpu_observability` | NVIDIA GPU nodes on rack-scale: the GPU Operator, DCGM metrics and dashboards. |

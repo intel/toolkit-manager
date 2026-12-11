@@ -1,7 +1,7 @@
 ---
 # =============================================================================
 # Observability — the Helm stack (install.yaml, _observability_from_olm false)
-# Deploys: kube-prometheus-stack → Loki → Tempo → OTel Collector → Prometheus Adapter
+# Deploys: kube-prometheus-stack → Loki → OTel Collector → Prometheus Adapter
 # =============================================================================
 
 # ── Pre-flight: check what is already installed ───────────────────────────────
@@ -18,13 +18,6 @@
     name: loki
     release_namespace: "{{ observability_namespace }}"
   register: _obs_loki_release
-  failed_when: false
-
-- name: "observability | Check Tempo release"
-  kubernetes.core.helm_info:
-    name: tempo
-    release_namespace: "{{ observability_namespace }}"
-  register: _obs_tempo_release
   failed_when: false
 
 - name: "observability | Check OTel Collector release"
@@ -206,7 +199,6 @@
             plugins:
               - grafana-metricsdrilldown-app
               - grafana-lokiexplore-app
-              - grafana-exploretraces-app
               - grafana-pyroscope-app
             # Sidecar auto-discovers ConfigMaps labelled grafana_dashboard="1"
             # from ALL namespaces so inference-layer dashboards (llm-inference)
@@ -217,10 +209,10 @@
               dashboards:
                 enabled: true
                 searchNamespace: ALL
-            # Loki and Tempo datasources — injected at deploy time so Grafana
-            # is pre-wired to all three backends on first boot.
-            # Stable uids — dashboards reference datasources by uid (loki/tempo),
-            # so pin them here instead of letting Grafana assign random uids.
+            # Loki datasource — injected at deploy time so Grafana is pre-wired
+            # to both backends on first boot.
+            # Stable uid — dashboards reference datasources by uid (loki),
+            # so pin it here instead of letting Grafana assign a random uid.
             additionalDataSources:
               - name: Loki
                 type: loki
@@ -230,20 +222,6 @@
                 isDefault: false
                 jsonData:
                   maxLines: 1000
-              - name: Tempo
-                type: tempo
-                uid: tempo
-                url: "{{ observability_tempo_url }}"
-                access: proxy
-                isDefault: false
-                jsonData:
-                  tracesToLogs:
-                    datasourceUid: loki
-                    filterByTraceID: true
-                  serviceMap:
-                    datasourceUid: prometheus
-                  lokiSearch:
-                    datasourceUid: loki
             # Persistence for dashboards / plugin state
             persistence:
               enabled: true
@@ -419,78 +397,9 @@
     definition: "{{ lookup('template', 'loki-pvc-usage-rule.yaml.j2') | from_yaml }}"
 
 # =============================================================================
-# 3. Tempo (monolithic mode)
-#    Single-binary distributed tracing. Receives OTLP traces from OTel Collector.
-# =============================================================================
-
-- name: "observability | Install Tempo"
-  when: _obs_tempo_release.status is not defined or _obs_tempo_release.status is none
-  block:
-    - name: "observability | Deploy Tempo"
-      kubernetes.core.helm:
-        name: tempo
-        chart_ref: grafana-community/tempo
-        release_namespace: "{{ observability_namespace }}"
-        create_namespace: false
-        chart_version: "{{ observability_tempo_version }}"
-        wait: "{{ helm_wait }}"
-        timeout: "{{ helm_timeout }}"
-        values:
-          # Chart config minus the opencensus receiver, which Tempo 2.9.5 rejects.
-          config: "{{ _obs_tempo_config }}"
-          tempo:
-            tag: "{{ observability_tempo_image_tag }}"
-            reportingEnabled: false
-            receivers:
-              otlp:
-                protocols:
-                  grpc:
-                    endpoint: "0.0.0.0:{{ observability_otel_grpc_port }}"
-                  http:
-                    endpoint: "0.0.0.0:{{ observability_otel_http_port }}"
-            storage:
-              trace:
-                backend: s3
-                s3:
-                  endpoint: "{{ object_store_endpoint | replace('http://', '') }}"
-                  bucket: "tempo-traces"
-                  access_key: "{{ object_store_tempo_access_key }}"
-                  secret_key: "{{ object_store_tempo_secret_key }}"
-                  insecure: true
-                  forcepathstyle: true
-            retention: "{{ observability_loki_retention_hours }}h"
-          persistence:
-            enabled: false
-          affinity: "{{ _platform_affinity | default({}) }}"
-          serviceMonitor:
-            enabled: true
-      register: helm_install_result
-      until: helm_install_result is succeeded
-      retries: "{{ helm_retries }}"
-      delay: 15
-
-    - name: "observability | Wait for Tempo StatefulSet"
-      kubernetes.core.k8s_info:
-        api_version: apps/v1
-        kind: StatefulSet
-        name: tempo
-        namespace: "{{ observability_namespace }}"
-      register: _obs_tempo_sts
-      until:
-        - (_obs_tempo_sts.resources | default([])) | length > 0
-        - (_obs_tempo_sts.resources[0].status.readyReplicas | default(0) | int) >= 1
-      retries: 60
-      delay: 5
-
-- name: "observability | Tempo already installed — skipping"
-  ansible.builtin.debug:
-    msg: "Tempo already deployed in {{ observability_namespace }} — skipping."
-  when: _obs_tempo_release.status is defined and _obs_tempo_release.status is not none
-
-# =============================================================================
-# 4. OpenTelemetry Collector (DaemonSet mode)
-#    Runs on every node. Collects pod stdout/stderr logs and OTLP traces,
-#    fans out to Loki (logs) and Tempo (traces).
+# 3. OpenTelemetry Collector (DaemonSet mode)
+#    Runs on every node. Collects pod stdout/stderr logs and OTLP logs
+#    and forwards them to Loki.
 #    Also scrapes Prometheus metrics from annotated pods as a backup path.
 # =============================================================================
 
@@ -532,7 +441,7 @@
   when: _obs_otel_release.status is defined and _obs_otel_release.status is not none
 
 # =============================================================================
-# 5. Prometheus Adapter
+# 4. Prometheus Adapter
 #    Exposes Prometheus metrics via the K8s custom.metrics.k8s.io API so that
 #    HorizontalPodAutoscalers can scale on any Prometheus metric.
 # =============================================================================
@@ -580,7 +489,7 @@
   when: _obs_prom_adapter_release.status is defined and _obs_prom_adapter_release.status is not none
 
 # =============================================================================
-# 6. Grafana HTTPRoute (expose via Envoy Gateway)
+# 5. Grafana HTTPRoute (expose via Envoy Gateway)
 # =============================================================================
 
 # grafana.ini is applied on a fresh install only; after a routing_mode or
@@ -615,7 +524,7 @@
     observability_grafana_service_port: 80
 
 # =============================================================================
-# 7. ServiceMonitors for observability components
+# 6. ServiceMonitors for observability components
 #    Loki and OTel Collector don't ship with ServiceMonitors enabled.
 #    These let Prometheus scrape their internal metrics.
 # =============================================================================
@@ -671,7 +580,7 @@
     msg: >-
       Observability stack deployed in namespace '{{ observability_namespace }}'.
       Components: kube-prometheus-stack {{ observability_kube_prometheus_stack_version }},
-      Loki {{ observability_loki_version }}, Tempo {{ observability_tempo_version }},
+      Loki {{ observability_loki_version }},
       OTel Collector {{ observability_otel_collector_version }}.
       Grafana: {{ observability_grafana_url }}
       OTLP gRPC: {{ observability_otel_grpc_endpoint }}

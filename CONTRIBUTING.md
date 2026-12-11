@@ -186,7 +186,7 @@ Add one short scope to the title when it helps identify the part of the project 
 - `storage` — `roles/storage`, NFS, Ceph, NetApp ONTAP, and object storage
 - `networking` — MetalLB, Istio, Envoy Gateway, proxy, and DNS
 - `security` — Keycloak, cert-manager, TLS, credentials, and namespace security labels
-- `observability` — Prometheus, Grafana, Loki, Tempo, and alerts
+- `observability` — Prometheus, Grafana, Loki, and alerts
 - `database` — PostgreSQL, CloudNativePG
 
 For changes in another portfolio repository, use the solution name followed by the affected area as the scope. For example, use `ai-inference/model-manager` for a Model Manager change.
