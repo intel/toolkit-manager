@@ -24,6 +24,7 @@ bin_dir: "{{ kubespray_bin_dir_local }}"
    kubernetes_cpu_policy (resolved in playbooks/includes/preflight.yaml):
      nri-balloons    default. kubelet stays cpuManagerPolicy=none; the
                      nri_cpu_balloons role owns cpusets. Nothing emitted here.
+     cpu-pinning-operator  as nri-balloons; cpu_pinning_operator owns them.
      kubelet-static  kubelet static CPU manager gives Guaranteed-QoS pods
                      exclusive whole cores.
      best-effort     no pinning, but still reserve CPUs for system daemons.

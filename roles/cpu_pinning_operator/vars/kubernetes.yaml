@@ -1,0 +1,7 @@
+---
+# Chart values that differ by platform.
+_cpu_pinning_operator_platform_values: {}
+# The Prometheus allowed to scrape the operator's authenticated metrics endpoint.
+_cpu_pinning_operator_metrics_readers:
+  - name: kube-prometheus-stack-prometheus
+    namespace: "{{ observability_namespace | default('monitoring') }}"

@@ -1,0 +1,46 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# =============================================================================
+# CPU Pinning Operator — Validate (read-only)
+# =============================================================================
+
+- name: "cpu_pinning_operator | Check the manager and the balloons plugin"
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: "{{ item.kind }}"
+    name: "{{ item.name }}"
+    namespace: "{{ cpu_pinning_operator_namespace }}"
+  loop:
+    - {kind: Deployment, name: cpu-pinning-operator}
+    - {kind: DaemonSet, name: nri-resource-policy-balloons}
+  loop_control:
+    label: "{{ item.kind }}/{{ item.name }}"
+  register: _cpo_workloads
+
+- name: "cpu_pinning_operator | Assert they are ready"
+  ansible.builtin.assert:
+    that:
+      - item.resources | length > 0
+      - (item.resources[0].status.readyReplicas | default(item.resources[0].status.numberReady) | default(0) | int) >= 1
+    fail_msg: "{{ item.item.kind }}/{{ item.item.name }} has no ready pod in {{ cpu_pinning_operator_namespace }}"
+    quiet: true
+  loop: "{{ _cpo_workloads.results }}"
+  loop_control:
+    label: "{{ item.item.kind }}/{{ item.item.name }}"
+
+- name: "cpu_pinning_operator | Check BalloonsClusterConfig"
+  kubernetes.core.k8s_info:
+    api_version: cpu-pinning-operator.intel.com/v1alpha1
+    kind: BalloonsClusterConfig
+    name: cluster
+  register: _cpo_bcc
+
+- name: "cpu_pinning_operator | Assert at least one node is provisioned"
+  ansible.builtin.assert:
+    that:
+      - _cpo_bcc.resources | length > 0
+      - _cpo_bcc.resources[0].status.conditions | default([])
+        | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True') | list | length > 0
+    fail_msg: "BalloonsClusterConfig/cluster is not Ready: no node is provisioned for pinning"
+    success_msg: "CPU Pinning Operator is serving and pinning nodes"

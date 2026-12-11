@@ -9,6 +9,7 @@ __pycache__/
 ext/
 env/
 .kubespray/
+.cpu-pinning-operator/
 *.log
 
 # Helm subchart packages — rebuilt from Chart.lock by dependency_update
