@@ -32,6 +32,9 @@
         definition: "{{ lookup('template', 'attest.yaml.j2') | from_yaml }}"
 
     - name: "tdx | Wait for attestation readiness"
+      vars:
+        _tdx_error_reasons: [CrashLoopBackOff, ErrImagePull, ImagePullBackOff, CreateContainerConfigError,
+                             CreateContainerError, RunContainerError, InvalidImageName]
       block:
         - name: "tdx | Wait for attestation DaemonSet scheduling"
           kubernetes.core.k8s_info:
@@ -90,7 +93,7 @@
             or
             (_tdx_attestation_container_statuses
              | selectattr('state.waiting.reason', 'defined')
-             | selectattr('state.waiting.reason', 'in', ['CrashLoopBackOff', 'ErrImagePull', 'ImagePullBackOff', 'CreateContainerConfigError', 'CreateContainerError', 'RunContainerError', 'InvalidImageName'])
+             | selectattr('state.waiting.reason', 'in', _tdx_error_reasons)
              | list | length) > 0
           failed_when: >-
             ((_tdx_attestation_pods.resources | default([])
@@ -103,7 +106,7 @@
             or
             (_tdx_attestation_container_statuses
              | selectattr('state.waiting.reason', 'defined')
-             | selectattr('state.waiting.reason', 'in', ['CrashLoopBackOff', 'ErrImagePull', 'ImagePullBackOff', 'CreateContainerConfigError', 'CreateContainerError', 'RunContainerError', 'InvalidImageName'])
+             | selectattr('state.waiting.reason', 'in', _tdx_error_reasons)
              | list | length) > 0
           retries: "{{ tdx_attestation_wait_retries | int }}"
           delay: "{{ tdx_attestation_wait_delay | int }}"
@@ -125,11 +128,11 @@
             namespace: tdx-system
             name: "{{ item.0 }}"
             container: "{{ item.1 }}"
-            tail_lines: 100
+            tail_lines: "{{ 20 if item.1 == 'build-trustee-attester' else 100 }}"
           loop: >-
             {{ (_tdx_failure_pods.resources | default([])
                 | map(attribute='metadata.name') | list)
-               | product(['one-td-support-checks', 'tdx-attestation']) | list }}
+               | product(['one-td-support-checks', 'build-trustee-attester', 'tdx-attestation']) | list }}
           loop_control:
             label: "{{ item.0 }}/{{ item.1 }}"
           register: _tdx_failure_logs
@@ -139,8 +142,38 @@
           check_mode: false
 
         - name: "tdx | Fail attestation readiness"
+          vars:
+            _desired: >-
+              {{ ((_tdx_attestation_status.resources | default([]) | first | default({})).status | default({}))
+                 .desiredNumberScheduled | default(0) | int }}
+            _pods: "{{ _tdx_failure_pods.resources | default([]) }}"
+            _statuses: >-
+              {{ (_pods | map(attribute='status.initContainerStatuses', default=[]) | flatten)
+                 + (_pods | map(attribute='status.containerStatuses', default=[]) | flatten) }}
+            _pod_error: >-
+              {{ (_pods | selectattr('status.phase', 'defined') | selectattr('status.phase', 'equalto', 'Failed') | list | length > 0)
+                 or (_statuses | selectattr('state.terminated.exitCode', 'defined')
+                     | rejectattr('state.terminated.exitCode', 'equalto', 0) | list | length > 0)
+                 or (_statuses | selectattr('state.waiting.reason', 'defined')
+                     | selectattr('state.waiting.reason', 'in', _tdx_error_reasons) | list | length > 0) }}
           ansible.builtin.fail:
             msg: |-
+              {{ ansible_failed_task.name | default('tdx | Wait for attestation readiness') }} failed.
+              {% if (_desired | int) == 0 %}
+              No attestation Pod was scheduled: no node matches tdx_node_selector ({{ tdx_node_selector | default({}) | to_json }}).
+              {% elif not (_pod_error | bool) %}
+              Timed out: no failure was seen, but the Pods were not all Ready within {{ (tdx_attestation_wait_retries | int) * (tdx_attestation_wait_delay | int) }} s. If build-trustee-attester was still running, raise tdx_attestation_wait_retries or tdx_attestation_wait_delay.
+              {% endif %}
+              {% for pod in _pods %}
+              Pod {{ pod.metadata.name }}: {{ pod.status.phase | default('Unknown') }}
+              {%- for c in (pod.status.initContainerStatuses | default([])) + (pod.status.containerStatuses | default([])) %}
+              {%- if c.state.waiting is defined %}, {{ c.name }} waiting ({{ c.state.waiting.reason | default('') }})
+              {%- elif c.state.terminated is defined and c.state.terminated.exitCode != 0 %}, {{ c.name }} exited {{ c.state.terminated.exitCode }} ({{ c.state.terminated.reason | default('') }})
+              {%- elif c.state.running is defined %}, {{ c.name }} running
+              {%- endif %}
+              {%- endfor %}
+
+              {% endfor %}
               {% set ns = namespace(has_logs=false) %}
               {% for entry in _tdx_failure_logs.results | default([]) %}
               {% if entry.log is defined and entry.log | trim %}

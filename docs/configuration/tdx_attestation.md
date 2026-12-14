@@ -317,7 +317,7 @@ The installer's `validate` action checks the same: it fails unless every attesta
 ./toolkit_manager.sh validate tdx --env <environment>
 ```
 
-When attestation fails, the installer stops at the task `tdx | Fail attestation readiness` and prints the logs of the `one-td-support-checks` and `tdx-attestation` containers. The build log is not printed; read it with `kubectl -n tdx-system logs <pod> -c build-trustee-attester`. On the Trustee host, `docker compose logs --tail=100 kbs as` shows why a request was refused.
+When attestation fails, the installer stops at the task `tdx | Fail attestation readiness`. Its message names the wait that failed, says when no node matches `tdx_node_selector` or when the wait timed out, lists each Pod's phase and the state of its containers, and ends with the last log lines of the `one-td-support-checks`, `build-trustee-attester` (last 20 lines), and `tdx-attestation` containers. Read the full build log with `kubectl -n tdx-system logs <pod> -c build-trustee-attester`. On the Trustee host, `docker compose logs --tail=100 kbs as` shows why a request was refused.
 
 | Message | Likely cause |
 |---|---|
