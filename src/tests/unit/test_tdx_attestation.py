@@ -110,17 +110,32 @@ def _truth(value):
     return value if isinstance(value, bool) else yaml.safe_load(str(value))
 
 
-def _daemonset_status(desired=1, scheduled=1):
-    return {"resources": [{"status": {"desiredNumberScheduled": desired, "currentNumberScheduled": scheduled}}]}
+_DS_UID = "0d5e-ds-uid"
 
 
-def _pod(phase="Running", init=(), main=(), ready=False):
+def _daemonset_status(desired=1, scheduled=1, generation=1, observed=1):
+    return {"resources": [{"metadata": {"uid": _DS_UID, "generation": generation},
+                           "status": {"desiredNumberScheduled": desired, "currentNumberScheduled": scheduled,
+                                      "observedGeneration": observed}}]}
+
+
+def _revision(hash_, number, owner=_DS_UID):
+    return {"metadata": {"name": f"tdx-attestation-{hash_}", "labels": {"controller-revision-hash": hash_},
+                         "ownerReferences": [{"kind": "DaemonSet", "uid": owner}]},
+            "revision": number}
+
+
+def _pod(phase="Running", init=(), main=(), ready=False, name="tdx-attestation-x", revision="new", deleting=False):
     status = {"phase": phase, "conditions": [{"type": "Ready", "status": str(ready)}]}
     if init:
         status["initContainerStatuses"] = list(init)
     if main:
         status["containerStatuses"] = list(main)
-    return {"metadata": {"name": "tdx-attestation-x"}, "status": status}
+    metadata = {"name": name, "labels": {"app.kubernetes.io/name": "tdx-attestation",
+                                         "controller-revision-hash": revision}}
+    if deleting:
+        metadata["deletionTimestamp"] = "2026-12-14T13:30:00Z"
+    return {"metadata": metadata, "status": status}
 
 
 _INIT_DONE = [{"name": "one-td-support-checks", "restartCount": 0, "state": {"terminated": {"exitCode": 0}}},
@@ -134,9 +149,10 @@ def _attester(restarts=0, last_exit=None):
     return status
 
 
-def _pods_wait(pods):
+def _pods_wait(pods, revisions=None):
     wait = _task(_wait_block()["block"], _PODS_WAIT)
     variables = _evaluate(wait["vars"], {"_tdx_attestation_status": _daemonset_status(),
+                                         "_tdx_attestation_revisions": {"resources": revisions or []},
                                          "_tdx_attestation_pods": {"resources": pods}})
     return (_truth(render("{{ %s }}" % wait["until"], variables)),
             _truth(render("{{ %s }}" % wait["failed_when"], variables)))
@@ -156,13 +172,14 @@ def test_the_pods_wait_sees_restarted_failures(pods, until, failed):
     assert _pods_wait(pods) == (until, failed)
 
 
-def _rescue_message(failed_task, attempts, pods, ds_status=None):
+def _rescue_message(failed_task, attempts, pods, ds_status=None, previous_logs=(), logs=()):
     rescue = _wait_block()["rescue"]
     fail = _task(rescue, "tdx | Fail attestation readiness")
     variables = _evaluate(fail["vars"], {
         "_tdx_attestation_status": ds_status or _daemonset_status(),
         "_tdx_failure_pods": {"resources": pods},
-        "_tdx_failure_logs": {"results": []},
+        "_tdx_previous_logs": {"results": list(previous_logs)},
+        "_tdx_failure_logs": {"results": list(logs)},
         "ansible_failed_task": {"name": failed_task},
         "ansible_failed_result": {"attempts": attempts, "failed": True},
     })
@@ -196,9 +213,99 @@ def test_rescue_message_for_a_scheduling_timeout():
 
 
 def test_rescue_message_when_no_node_matches():
-    message = _rescue_message(_SCHEDULING, _DEFAULTS["tdx_attestation_wait_retries"], [],
-                              ds_status=_daemonset_status(desired=0, scheduled=0))
+    message = _rescue_message(_SCHEDULING, 1, [], ds_status=_daemonset_status(desired=0, scheduled=0))
     assert "No attestation Pod was scheduled: no node matches tdx_node_selector ({})." in message
+    assert "Timed out" not in message
+
+
+def _scheduling_wait(ds_status):
+    wait = _task(_wait_block()["block"], _SCHEDULING)
+    variables = _evaluate({}, {"_tdx_attestation_status": ds_status})
+    return (_truth(render("{{ %s }}" % wait["until"], variables)),
+            _truth(render("{{ %s }}" % wait["failed_when"], variables)))
+
+
+@pytest.mark.parametrize(("ds_status", "until", "failed"), [
+    (_daemonset_status(desired=0, scheduled=0), True, True),  # no node matches: stop at once
+    (_daemonset_status(desired=0, scheduled=0, generation=2, observed=1), False, False),  # status not current yet
+    (_daemonset_status(desired=1, scheduled=1, generation=2, observed=1), False, False),  # counts of the old template
+    (_daemonset_status(desired=1, scheduled=1, generation=2, observed=2), True, False),
+    (_daemonset_status(desired=2, scheduled=1), False, False),
+    ({"resources": [{"metadata": {"generation": 1}, "status": {}}]}, False, False),  # just created
+    ({"resources": []}, False, False),
+])
+def test_the_scheduling_wait_stops_early_when_no_node_matches(ds_status, until, failed):
+    assert _scheduling_wait(ds_status) == (until, failed)
+
+
+def test_the_daemonset_is_replaced_not_merged():
+    # A merge keeps a nodeSelector key that tdx_node_selector no longer has; a replace drops it.
+    run = next(t for t in _INSTALL if t.get("name") == "tdx | Run attestation")
+    start = _task(run["block"], "tdx | Start attestation DaemonSet")["kubernetes.core.k8s"]
+    assert start["state"] == "present" and start["force"] is True
+    assert "apply" not in start
+    assert daemonset(tdx_node_selector={})["spec"]["template"]["spec"]["nodeSelector"] == {}
+
+
+_REVISIONS = [_revision("old", 1), _revision("new", 2), _revision("other", 9, owner="another-uid")]
+
+
+@pytest.mark.parametrize(("pods", "revisions", "until", "failed"), [
+    # After a kbs_address fix: the old Pod failed and is being deleted; the new one is still starting.
+    ([_pod(init=_INIT_DONE, main=[_attester(1, 1)], name="old", revision="old", deleting=True),
+      _pod(phase="Pending", name="new")], _REVISIONS, False, False),
+    ([_pod(init=_INIT_DONE, main=[_attester(1, 1)], name="old", revision="old", deleting=True),
+      _pod(phase="Pending", name="new")], [], False, False),  # revision unknown: deletionTimestamp alone
+    # The old Pod is not deleted yet, but runs an earlier template.
+    ([_pod(init=_INIT_DONE, main=[_attester(1, 1)], name="old", revision="old"),
+      _pod(phase="Pending", name="new")], _REVISIONS, False, False),
+    ([_pod(init=_INIT_DONE, main=[_attester(1, 1)], name="old", revision="old", deleting=True),
+      _pod(init=_INIT_DONE, main=[_attester()], ready=True, name="new")], _REVISIONS, True, False),
+    # A Ready Pod of the old template does not count for the new one.
+    ([_pod(init=_INIT_DONE, main=[_attester()], ready=True, name="old", revision="old")], _REVISIONS, False, False),
+    ([_pod(init=_INIT_DONE, main=[_attester(1, 1)], name="new")], _REVISIONS, True, True),
+])
+def test_the_pods_wait_judges_only_current_pods(pods, revisions, until, failed):
+    assert _pods_wait(pods, revisions) == (until, failed)
+
+
+def test_the_current_revision_is_the_newest_of_this_daemonset():
+    variables = _evaluate({}, {"_tdx_attestation_status": _daemonset_status(),
+                               "_tdx_attestation_revisions": {"resources": _REVISIONS}})
+    assert variables["_tdx_revision"] == "new"
+    assert _evaluate({}, {"_tdx_attestation_status": _daemonset_status()})["_tdx_revision"] == ""
+
+
+def _previous_logs_loop(pods):
+    task = _task(_wait_block()["rescue"], "tdx | Collect the previous logs of restarted containers")
+    assert task["kubernetes.core.k8s_log"]["previous"] is True
+    variables = _evaluate(task["vars"], {"_tdx_attestation_status": _daemonset_status(),
+                                         "_tdx_failure_pods": {"resources": pods}})
+    return [(item[0]["metadata"]["name"], item[1]["name"]) for item in render(task["loop"], variables)]
+
+
+def test_previous_logs_are_collected_only_for_restarted_containers():
+    build_restarted = [_INIT_DONE[0], {**_INIT_DONE[1], "restartCount": 1}]
+    pods = [_pod(init=_INIT_DONE, main=[_attester(2, 1)], name="a"),
+            _pod(init=build_restarted, main=[_attester()], name="b"),
+            _pod(init=_INIT_DONE, main=[_attester()], ready=True, name="c"),
+            _pod(phase="Pending", name="d"),
+            _pod(init=_INIT_DONE, main=[_attester(3, 1)], name="e", deleting=True)]
+    assert _previous_logs_loop(pods) == [("b", "build-trustee-attester"), ("a", "tdx-attestation")]
+
+
+def test_rescue_message_shows_the_failed_run_first_and_leaves_out_old_pods():
+    pods = [_pod(init=_INIT_DONE, main=[_attester(1, 1)], name="new"),
+            _pod(init=_INIT_DONE, main=[_attester(1, 1)], name="old", revision="old", deleting=True)]
+    previous = [{"item": [pods[0], {"name": "tdx-attestation", "restartCount": 1}],
+                 "log": "ERROR: TDX attestation or KBS resource retrieval failed.\n"}]
+    current = [{"item": ["new", "tdx-attestation"], "log": "Get:1 http://archive.ubuntu.com noble InRelease\n"}]
+    message = _rescue_message(_PODS_WAIT, 3, pods, previous_logs=previous, logs=current)
+    assert "Pod new: Running" in message
+    assert "Pod old" not in message
+    assert "Not shown: 1 Pod(s) being deleted or of an earlier template." in message
+    first = message.index("--- new / tdx-attestation, the run before the last restart ---")
+    assert first < message.index("ERROR: TDX attestation") < message.index("--- new / tdx-attestation ---")
 
 
 def test_turning_attestation_off_removes_an_earlier_daemonset():
