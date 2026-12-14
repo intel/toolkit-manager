@@ -70,7 +70,10 @@ kata_containers_enabled: false            # microVM runtime for the Agent Sandbo
 kata_runtime: "kata-fc"                   # kata-fc | kata-qemu | both
 
 # --- TDX ---
+# The cluster runs in one Intel TDX Trust Domain; the install continues only after an external
+# Trustee attests it. Docs: docs/configuration/tdx_attestation.md
 tdx_enabled: false
+# kbs_address: "http://<trustee-host>:8080"   # Trustee KBS URL; required with tdx_enabled: true
 # Inference layer: true deploys the catalog models marked autodeploy: true in env/<name>/models.yaml.
 # Commented: an active line here overrides config.inference.yaml. Docs: https://github.com/intel/inference-toolkit/blob/main/docs/configuration/catalog.md#auto-deploy-on-install
 # llm_services_deploy_models: false
@@ -138,6 +141,3 @@ envoy_gateway_upgrade: true               # Envoy Gateway 1.10.0 with ListenerSe
 # openshift_prereq_storage_probe: true         # false: no probe PVC when StorageClasses are unreadable
 # openshift_prereq_probe_namespace: "ai-solutions-preflight"
 # openshift_prereq_probe_timeout: 30           # seconds
-#
-#TDX attestation service address (only used when tdx_enabled=true)
-#kbs_address: ""

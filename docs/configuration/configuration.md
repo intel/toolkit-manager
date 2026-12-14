@@ -132,7 +132,7 @@ lines are optional settings (remove the `# ` to use one). It has eight sections:
 | 1. Kubernetes | cluster name, kube-proxy mode, `existing_kubernetes` (your own cluster) |
 | 2. Networking and proxy | service and pod CIDRs, `metallb_ip_range`, `http_proxy` / `https_proxy` / `no_proxy` |
 | 3. Domain and access | `base_domain_name`, `routing_mode`, `gateway_landing_path`, TLS (`gateway_tls_mode`, custom certificate files), `gateway_request_timeout` |
-| 4. Components | `istio_enabled`, `observability_enabled` (and Prometheus retention and size), `metrics_server_enabled`, `headlamp_enabled` (on), `keda_enabled`, `velero_enabled`, `kata_containers_enabled`, `kata_runtime` |
+| 4. Components | `istio_enabled`, `observability_enabled` (and Prometheus retention and size), `metrics_server_enabled`, `headlamp_enabled` (on), `keda_enabled`, `velero_enabled`, `kata_containers_enabled`, `kata_runtime`, `tdx_enabled`, `kbs_address` |
 | 5. Storage | `storage_backend` and its `custom` settings, `object_store_backend`, `seaweedfs_volume_storage_size` |
 | 6. Sign-in | `auth_type` (API auth: `jwt` by default, `litellm_vkey` with the Agent Toolkit; set here only to force it for every layer), platform-admin MFA, `headlamp_byo_apiserver_trusted` |
 | 7. Advanced | `node_topology_enabled`, `enforce_pss`, CPU policy, `kubernetes_accelerator`, `rack_scale_enabled`, `envoy_gateway_upgrade` (on: Envoy Gateway 1.10.0) |
@@ -170,6 +170,7 @@ is left as it is (or commented out).
 | `keda_enabled` | KEDA event-driven autoscaling (on OpenShift: the Custom Metrics Autoscaler). Default `false` |
 | `velero_enabled` | Whether the backup mechanism (Velero) is deployed. Default `false`; needs snapshot-capable storage (`nfs` or `ceph`) |
 | `kata_containers_enabled`, `kata_runtime` | Kata Containers microVM runtime for the Agent Toolkit sandbox. Default `false`; runtime `kata-fc` (Firecracker, default), `kata-qemu` or `both` — see [Kata Containers](#kata-containers) |
+| `tdx_enabled`, `kbs_address` | Run the cluster in one Intel® TDX Trust Domain and attest it with an external Trustee before anything else deploys. Default `false`; `kbs_address` (the Trustee URL) is then required — see [Intel® TDX](#intel-tdx) |
 | `storage_backend` | Where persistent data lives: `local-path` (default), `nfs`, `ceph`, `netapp-trident` or `custom`. Must be shared storage for multi-node — see [Storage](#storage) |
 | `storage_custom_storageclass`, `storage_custom_rwx` | `custom` only: the StorageClass to use (required), and `false` for a class several nodes cannot share (default `true`) |
 | `object_store_backend` | S3 store for Loki, Tempo and Langfuse data: `seaweedfs` (default) or `external` — see [Object store](#object-store) |
@@ -545,6 +546,25 @@ A missing prerequisite stops the install with its cause and every node's result.
 (`existing_kubernetes`) or on OpenShift: the host preparation runs over SSH on the inventory nodes,
 so the install stops there. Teardown removes the kata-deploy release and the node label; the
 thin-pool unit, the containerd config entry and the `vhost_vsock` module entry stay on the nodes.
+
+---
+
+## Intel® TDX
+
+Opt-in: the whole cluster runs inside one Intel® TDX Trust Domain (an encrypted virtual machine)
+on a bare-metal TDX host. The `tdx` infrastructure component starts an attestation Pod on each
+node; the install continues only after an external Trustee has accepted the TD. Setting up the TD
+and Trustee: [Intel® TDX Attestation](tdx_attestation.md).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `tdx_enabled` | `false` | Install the `tdx` component (the attestation DaemonSet in `tdx-system`). Needs `kubernetes_cpu_policy` `nri-balloons` or `best-effort` |
+| `kbs_address` | unset | The Trustee KBS URL, for example `http://<trustee-host>:8080`. Required with `tdx_enabled: true` |
+| `kbs_attestation_resource_path` | `kbs:///default/key/1` | The KBS resource the attestation Pod fetches; it must exist and be non-empty |
+| `tdx_node_selector` | `{}` (every node) | Node labels that select the nodes that run the attestation Pod |
+| `tdx_guest_components_ref` | `8baed6d16e5df610c0c8973876e8d38c4bdad6b2` | The guest-components commit the attestation Pod builds `trustee-attester` from |
+| `tdx_attestation_wait_retries`, `tdx_attestation_wait_delay` | `20`, `30` | How often, and how many seconds apart, the installer checks the attestation Pods |
+| `tdx_attestation_enabled` | `true` | `false` turns the attestation gate off. For development only |
 
 ---
 
