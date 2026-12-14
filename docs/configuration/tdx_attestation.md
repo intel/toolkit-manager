@@ -256,7 +256,7 @@ Intel® TDX supports two CPU policies (see [CPU policy](configuration.md#cpu-pol
 - `nri-balloons` (the default): recommended for model serving.
 - `best-effort`: no CPU pinning. This policy is unrelated to the Kubernetes Pod `BestEffort` QoS class.
 
-Preflight rejects `tdx_enabled: true` with `kubelet-static`.
+Preflight rejects `tdx_enabled: true` with `kubelet-static`: that policy is not tested with Intel® TDX. Preflight also stops the install when `kbs_address` is empty or does not start with `http://` or `https://`.
 
 Optional settings, also in `global_config.yaml`:
 

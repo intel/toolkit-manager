@@ -19,13 +19,6 @@
 - name: "tdx | Run attestation"
   when: tdx_attestation_enabled | default(false) | bool
   block:
-    - name: "tdx | Require KBS address"
-      ansible.builtin.assert:
-        that:
-          - kbs_address | default('') | trim | length > 0
-        fail_msg: "kbs_address must be set to a non-empty URL in the environment config before deploying TDX."
-        success_msg: "KBS address is configured."
-
     - name: "tdx | Start attestation DaemonSet"
       kubernetes.core.k8s:
         state: present
