@@ -326,6 +326,14 @@ kubectl -n tdx-system delete pod -l app.kubernetes.io/name=tdx-attestation
 
 The attestation also runs again whenever the Pod restarts, for example after the TD reboots.
 
+### Upgrade from an earlier install
+
+Earlier versions installed the NRI device-injector plugin (the `nri_device_injector` component) to mount configfs into the attestation Pod. The attestation Pod now mounts the node's `/sys/kernel/config` directly, and the plugin is no longer installed or removed by the installer. On a cluster that still runs it, delete it:
+
+```bash
+kubectl -n kube-system delete daemonset nri-plugin-device-injector
+```
+
 ## Security considerations
 
 - Trustee is part of the trusted computing base for deciding whether to accept a guest. Run it on a trusted, patched host and protect its KBS, AS, and RVPS configuration and data.

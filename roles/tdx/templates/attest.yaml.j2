@@ -11,15 +11,6 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: tdx-attestation
-      annotations:
-        mounts.nri.io: |
-          - source: "configfs"
-            destination: "/sys/kernel/config"
-            type: "configfs"
-            options:
-              - "nosuid"
-              - "noexec"
-              - "nodev"
     spec:
       nodeSelector: {{ tdx_node_selector | default({}) | to_json }}
       initContainers:
@@ -147,6 +138,9 @@ spec:
             - name: attester-bin
               mountPath: /usr/local/bin
               readOnly: true
+            - name: host-configfs
+              mountPath: /sys/kernel/config
+              readOnly: false
       volumes:
         - name: attester-bin
           emptyDir: {}
@@ -157,4 +151,8 @@ spec:
         - name: host-dev
           hostPath:
             path: /dev
+            type: Directory
+        - name: host-configfs
+          hostPath:
+            path: /sys/kernel/config
             type: Directory
