@@ -16,19 +16,6 @@
       metadata:
         name: tdx-system
 
-- name: "tdx | Remove legacy support-check pod"
-  kubernetes.core.k8s:
-    state: absent
-    api_version: v1
-    kind: Pod
-    name: one-td-support-checks
-    namespace: tdx-system
-
-- name: "tdx | Remove previous support-check DaemonSet"
-  kubernetes.core.k8s:
-    state: absent
-    definition: "{{ lookup('template', 'tdx-check.yaml.j2') | from_yaml }}"
-
 - name: "tdx | Run attestation"
   when: tdx_attestation_enabled | default(false) | bool
   block:
@@ -38,14 +25,6 @@
           - kbs_address | default('') | trim | length > 0
         fail_msg: "kbs_address must be set to a non-empty URL in the environment config before deploying TDX."
         success_msg: "KBS address is configured."
-
-    - name: "tdx | Remove legacy attestation pod"
-      kubernetes.core.k8s:
-        state: absent
-        api_version: v1
-        kind: Pod
-        name: tdx-attestation
-        namespace: tdx-system
 
     - name: "tdx | Start attestation DaemonSet"
       kubernetes.core.k8s:

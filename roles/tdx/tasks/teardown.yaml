@@ -7,30 +7,6 @@
     name: tdx-attestation
     namespace: tdx-system
 
-- name: "tdx | Remove support-check DaemonSet"
-  kubernetes.core.k8s:
-    state: absent
-    api_version: apps/v1
-    kind: DaemonSet
-    name: one-td-support-checks
-    namespace: tdx-system
-
-- name: "tdx | Remove legacy attestation pod"
-  kubernetes.core.k8s:
-    state: absent
-    api_version: v1
-    kind: Pod
-    name: tdx-attestation
-    namespace: tdx-system
-
-- name: "tdx | Remove legacy support-check pod"
-  kubernetes.core.k8s:
-    state: absent
-    api_version: v1
-    kind: Pod
-    name: one-td-support-checks
-    namespace: tdx-system
-
 - name: "tdx | Wait for all pods to be deleted"
   kubernetes.core.k8s_info:
     api_version: v1

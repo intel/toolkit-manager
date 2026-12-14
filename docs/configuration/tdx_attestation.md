@@ -266,6 +266,7 @@ Optional settings, also in `global_config.yaml`:
 | `tdx_node_selector` | `{}` (every node) | Node labels that select the nodes that run the attestation Pod |
 | `tdx_attestation_wait_retries` | `20` | How many times the installer checks the attestation Pods |
 | `tdx_attestation_wait_delay` | `30` | Seconds between two checks |
+| `tdx_attestation_enabled` | `true` | `false` turns the attestation gate off: the installer starts no attestation Pod. For development only |
 
 The installer waits up to `tdx_attestation_wait_retries` × `tdx_attestation_wait_delay` seconds (10 minutes by default) for the attestation Pods to become Ready. It stops early when a Pod fails. Before it attests, each Pod pulls its images, installs packages, and builds `trustee-attester`, which can take several minutes. Raise the values when the TD has few vCPUs or a slow network, and the installer times out while the `build-trustee-attester` container is still running.
 
