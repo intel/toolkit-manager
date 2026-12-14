@@ -71,7 +71,7 @@ kata_runtime: "kata-fc"                   # kata-fc | kata-qemu | both
 
 # --- TDX ---
 # The cluster runs in one Intel TDX Trust Domain; the install continues only after an external
-# Trustee attests it. Docs: docs/configuration/tdx_attestation.md
+# Trustee attests it. Docs: docs/configuration/tdx-attestation.md
 tdx_enabled: false
 # kbs_address: "http://<trustee-host>:8080"   # Trustee KBS URL; required with tdx_enabled: true
 # Inference layer: true deploys the catalog models marked autodeploy: true in env/<name>/models.yaml.

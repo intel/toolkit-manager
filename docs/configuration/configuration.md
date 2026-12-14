@@ -554,7 +554,7 @@ thin-pool unit, the containerd config entry and the `vhost_vsock` module entry s
 Opt-in: the whole cluster runs inside one Intel® TDX Trust Domain (an encrypted virtual machine)
 on a bare-metal TDX host. The `tdx` infrastructure component starts an attestation Pod on each
 node; the install continues only after an external Trustee has accepted the TD. Setting up the TD
-and Trustee: [Intel® TDX Attestation](tdx_attestation.md).
+and Trustee: [Intel® TDX Attestation](tdx-attestation.md).
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -616,5 +616,5 @@ Example: `config.chatbot.yaml` sets Chatbot Toolkit options such as `ui_enabled`
 | See every CLI command and flag that reads this file | [CLI Reference](../reference/cli.md) |
 | Configure per-node CPU pinning (`kubernetes_cpu_policy: nri-balloons`) in depth | [NRI CPU Balloons](nri-cpu-balloons.md) |
 | Set up soft affinity for platform vs. inference workloads (`node_topology_enabled`) | [Node Topology & Workload Placement](node-topology.md) |
-| Run the cluster inside an Intel® TDX Trust Domain and attest it with an external Trustee | [Intel® TDX Attestation](tdx_attestation.md) |
+| Run the cluster inside an Intel® TDX Trust Domain and attest it with an external Trustee | [Intel® TDX Attestation](tdx-attestation.md) |
 | Go from a fresh clone to a running cluster using these settings | [Deployment Guide](../deployment/install-platform.md) |
