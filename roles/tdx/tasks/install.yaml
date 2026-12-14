@@ -67,8 +67,8 @@
             ((_tdx_attestation_status.resources[0].status.desiredNumberScheduled | default(0) | int) > 0) and
             ((_tdx_attestation_status.resources[0].status.currentNumberScheduled | default(0) | int) >=
              (_tdx_attestation_status.resources[0].status.desiredNumberScheduled | default(0) | int))
-          retries: 5
-          delay: 30
+          retries: "{{ tdx_attestation_wait_retries | int }}"
+          delay: "{{ tdx_attestation_wait_delay | int }}"
 
         - name: "tdx | Wait for attestation pods to run"
           kubernetes.core.k8s_info:
@@ -126,8 +126,8 @@
              | selectattr('state.waiting.reason', 'defined')
              | selectattr('state.waiting.reason', 'in', ['CrashLoopBackOff', 'ErrImagePull', 'ImagePullBackOff', 'CreateContainerConfigError', 'CreateContainerError', 'RunContainerError', 'InvalidImageName'])
              | list | length) > 0
-          retries: 5
-          delay: 30
+          retries: "{{ tdx_attestation_wait_retries | int }}"
+          delay: "{{ tdx_attestation_wait_delay | int }}"
 
       rescue:
         - name: "tdx | Get attestation pods for failure logs"

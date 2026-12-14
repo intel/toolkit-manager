@@ -5,3 +5,9 @@ tdx_node_selector: {}
 
 kbs_address: ""
 kbs_attestation_resource_path: "kbs:///default/key/1"
+
+# How long the installer waits for the attestation pods (retries x delay seconds; default 10 minutes).
+# The pods build trustee-attester and install packages first; on a slow network this alone takes minutes.
+# The wait still stops at once when a pod reports an error (CrashLoopBackOff, image pull errors, ...).
+tdx_attestation_wait_retries: 20
+tdx_attestation_wait_delay: 30
