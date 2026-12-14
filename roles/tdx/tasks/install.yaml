@@ -19,9 +19,14 @@
 - name: "tdx | Run attestation"
   when: tdx_attestation_enabled | default(false) | bool
   block:
+    # force replaces the object (PUT) rather than merging into it: a field that is gone from the template,
+    # such as a key removed from tdx_node_selector, is gone from the DaemonSet too. apply: true would not
+    # do that for a DaemonSet that an earlier install created with a plain create (no last-applied
+    # annotation). An unchanged template keeps its revision, so no Pod restarts.
     - name: "tdx | Start attestation DaemonSet"
       kubernetes.core.k8s:
         state: present
+        force: true
         definition: "{{ lookup('template', 'attest.yaml.j2') | from_yaml }}"
 
     - name: "tdx | Wait for attestation readiness"
@@ -30,24 +35,50 @@
                              CreateContainerError, RunContainerError, InvalidImageName]
         # Each task that reads Pods sets _tdx_pods; the expressions below judge them.
         _tdx_pods: []
-        _tdx_desired: >-
-          {{ ((_tdx_attestation_status.resources | default([]) | first | default({})).status | default({}))
-             .desiredNumberScheduled | default(0) | int }}
-        _tdx_init_statuses: "{{ _tdx_pods | map(attribute='status.initContainerStatuses', default=[]) | flatten }}"
+        _tdx_ds: "{{ _tdx_attestation_status.resources | default([]) | first | default({}) }}"
+        _tdx_ds_status: "{{ _tdx_ds.status | default({}) }}"
+        _tdx_desired: "{{ _tdx_ds_status.desiredNumberScheduled | default(0) | int }}"
+        # The status counts belong to the current template once the controller has seen its generation.
+        _tdx_observed: >-
+          {{ (_tdx_ds | length > 0)
+             and (_tdx_ds_status.observedGeneration | default(0) | int)
+                 >= ((_tdx_ds.metadata | default({})).generation | default(1) | int) }}
+        _tdx_no_node: "{{ (_tdx_observed | bool) and (_tdx_desired | int) == 0 }}"
+        _tdx_scheduled: >-
+          {{ (_tdx_desired | int) > 0
+             and (_tdx_ds_status.currentNumberScheduled | default(0) | int) >= (_tdx_desired | int) }}
+        # The DaemonSet's newest ControllerRevision is its current template; the Pods of that template carry
+        # its controller-revision-hash label. Empty while unknown: then only Pods being deleted are left out.
+        _tdx_revision: >-
+          {{ (((_tdx_attestation_revisions.resources | default([])
+                 | selectattr('metadata.ownerReferences', 'defined')
+                 | rejectattr('metadata.ownerReferences', 'equalto', [])
+                 | selectattr('metadata.ownerReferences.0.uid', 'equalto',
+                              (_tdx_ds.metadata | default({})).uid | default(''))
+                 | sort(attribute='revision') | last | default({})).metadata | default({})).labels | default({}))
+               ['controller-revision-hash'] | default('') }}
+        # Only Pods of the current template count: a Pod that is being deleted, or that still runs an
+        # earlier template, says nothing about this rollout (for example after a kbs_address fix).
+        _tdx_current_pods: >-
+          {{ (_tdx_pods | rejectattr('metadata.deletionTimestamp', 'defined')
+              | selectattr('metadata.labels.controller-revision-hash', 'defined')
+              | selectattr('metadata.labels.controller-revision-hash', 'equalto', _tdx_revision) | list)
+             if (_tdx_revision | length > 0)
+             else (_tdx_pods | rejectattr('metadata.deletionTimestamp', 'defined') | list) }}
+        _tdx_init_statuses: "{{ _tdx_current_pods | map(attribute='status.initContainerStatuses', default=[]) | flatten }}"
         _tdx_statuses: >-
-          {{ _tdx_init_statuses + (_tdx_pods | map(attribute='status.containerStatuses', default=[]) | flatten) }}
+          {{ _tdx_init_statuses + (_tdx_current_pods | map(attribute='status.containerStatuses', default=[]) | flatten) }}
         _tdx_all_ready: >-
           {{ (_tdx_desired | int) > 0
-             and (_tdx_pods | rejectattr('metadata.deletionTimestamp', 'defined') | list | length) >= (_tdx_desired | int)
-             and (_tdx_pods | rejectattr('metadata.deletionTimestamp', 'defined')
-                  | selectattr('status.conditions', 'defined')
+             and (_tdx_current_pods | length) >= (_tdx_desired | int)
+             and (_tdx_current_pods | selectattr('status.conditions', 'defined')
                   | map(attribute='status.conditions') | flatten
                   | selectattr('type', 'equalto', 'Ready')
                   | selectattr('status', 'equalto', 'True') | list | length) >= (_tdx_desired | int) }}
         # A container that failed and was restarted shows it only in lastState (and, for an init
         # container, in restartCount); that counts while the Pods are not all Ready.
         _tdx_failed: >-
-          {{ (_tdx_pods | selectattr('status.phase', 'defined') | selectattr('status.phase', 'equalto', 'Failed')
+          {{ (_tdx_current_pods | selectattr('status.phase', 'defined') | selectattr('status.phase', 'equalto', 'Failed')
               | list | length > 0)
              or (_tdx_statuses | selectattr('state.terminated.exitCode', 'defined')
                  | rejectattr('state.terminated.exitCode', 'equalto', 0) | list | length > 0)
@@ -58,7 +89,14 @@
                        | rejectattr('lastState.terminated.exitCode', 'equalto', 0) | list | length > 0)
                       or (_tdx_init_statuses | map(attribute='restartCount', default=0) | map('int')
                           | select('gt', 0) | list | length > 0))) }}
+        # (Pod, container status) pairs of restarted containers: the run before the restart is the one that
+        # failed, so the rescue shows its log first.
+        _tdx_restarted: >-
+          {{ ((_tdx_current_pods | subelements('status.initContainerStatuses', skip_missing=True))
+              + (_tdx_current_pods | subelements('status.containerStatuses', skip_missing=True)))
+             | selectattr('1.restartCount', 'defined') | selectattr('1.restartCount', 'gt', 0) | list }}
       block:
+        # Stops early when no node matches tdx_node_selector: waiting does not change that.
         - name: "tdx | Wait for attestation DaemonSet scheduling"
           kubernetes.core.k8s_info:
             api_version: apps/v1
@@ -67,13 +105,21 @@
             namespace: tdx-system
           register: _tdx_attestation_status
           no_log: true
-          until: >-
-            (_tdx_attestation_status.resources | length > 0) and
-            ((_tdx_attestation_status.resources[0].status.desiredNumberScheduled | default(0) | int) > 0) and
-            ((_tdx_attestation_status.resources[0].status.currentNumberScheduled | default(0) | int) >=
-             (_tdx_attestation_status.resources[0].status.desiredNumberScheduled | default(0) | int))
+          until: (_tdx_observed | bool) and ((_tdx_no_node | bool) or (_tdx_scheduled | bool))
+          failed_when: _tdx_no_node | bool
           retries: "{{ tdx_attestation_wait_retries | int }}"
           delay: "{{ tdx_attestation_wait_delay | int }}"
+
+        - name: "tdx | Get the attestation DaemonSet revisions"
+          kubernetes.core.k8s_info:
+            api_version: apps/v1
+            kind: ControllerRevision
+            namespace: tdx-system
+            label_selectors:
+              - app.kubernetes.io/name=tdx-attestation
+          register: _tdx_attestation_revisions
+          no_log: true
+          failed_when: false
 
         - name: "tdx | Wait for attestation pods to run"
           kubernetes.core.k8s_info:
@@ -103,15 +149,34 @@
           no_log: true
           failed_when: false
 
+        - name: "tdx | Collect the previous logs of restarted containers"
+          vars:
+            _tdx_pods: "{{ _tdx_failure_pods.resources | default([]) }}"
+          kubernetes.core.k8s_log:
+            namespace: tdx-system
+            name: "{{ item.0.metadata.name }}"
+            container: "{{ item.1.name }}"
+            previous: true
+            tail_lines: 30
+          loop: "{{ _tdx_restarted }}"
+          loop_control:
+            label: "{{ item.0.metadata.name }}/{{ item.1.name }}"
+          register: _tdx_previous_logs
+          no_log: true
+          changed_when: false
+          failed_when: false
+          check_mode: false
+
         - name: "tdx | Collect init and attestation container logs"
+          vars:
+            _tdx_pods: "{{ _tdx_failure_pods.resources | default([]) }}"
           kubernetes.core.k8s_log:
             namespace: tdx-system
             name: "{{ item.0 }}"
             container: "{{ item.1 }}"
             tail_lines: "{{ 20 if item.1 == 'build-trustee-attester' else 100 }}"
           loop: >-
-            {{ (_tdx_failure_pods.resources | default([])
-                | map(attribute='metadata.name') | list)
+            {{ (_tdx_current_pods | map(attribute='metadata.name') | list)
                | product(['one-td-support-checks', 'build-trustee-attester', 'tdx-attestation']) | list }}
           loop_control:
             label: "{{ item.0 }}/{{ item.1 }}"
@@ -132,14 +197,14 @@
           ansible.builtin.fail:
             msg: |-
               {{ ansible_failed_task.name | default('tdx | Wait for attestation readiness') }} failed.
-              {% if (_tdx_desired | int) == 0 %}
+              {% if _tdx_no_node | bool %}
               No attestation Pod was scheduled: no node matches tdx_node_selector ({{ tdx_node_selector | default({}) | to_json }}).
               {% elif (_timed_out | bool) and (_scheduling | bool) %}
-              Timed out: not all Pods were scheduled within {{ _wait_s }} s ({{ ((_tdx_attestation_status.resources | default([]) | first | default({})).status | default({})).currentNumberScheduled | default(0) }} of {{ _tdx_desired }}). See kubectl -n tdx-system describe daemonset tdx-attestation.
+              Timed out: not all Pods were scheduled within {{ _wait_s }} s ({{ _tdx_ds_status.currentNumberScheduled | default(0) }} of {{ _tdx_desired }}). See kubectl -n tdx-system describe daemonset tdx-attestation.
               {% elif _timed_out | bool %}
               Timed out: no failure was seen, but the Pods were not all Ready within {{ _wait_s }} s. If build-trustee-attester was still running, raise tdx_attestation_wait_retries or tdx_attestation_wait_delay.
               {% endif %}
-              {% for pod in _tdx_pods %}
+              {% for pod in _tdx_current_pods %}
               Pod {{ pod.metadata.name }}: {{ pod.status.phase | default('Unknown') }}
               {%- for c in (pod.status.initContainerStatuses | default([])) + (pod.status.containerStatuses | default([])) %}
               {%- if c.state.waiting is defined %}, {{ c.name }} waiting ({{ c.state.waiting.reason | default('') }})
@@ -151,7 +216,17 @@
               {%- endfor %}
 
               {% endfor %}
+              {% if (_tdx_pods | length) > (_tdx_current_pods | length) %}
+              Not shown: {{ (_tdx_pods | length) - (_tdx_current_pods | length) }} Pod(s) being deleted or of an earlier template.
+              {% endif %}
               {% set ns = namespace(has_logs=false) %}
+              {% for entry in _tdx_previous_logs.results | default([]) %}
+              {% if entry.log is defined and entry.log | trim %}
+              {% set ns.has_logs = true %}
+              --- {{ entry.item.0.metadata.name }} / {{ entry.item.1.name }}, the run before the last restart ---
+              {{ entry.log | trim }}
+              {% endif %}
+              {% endfor %}
               {% for entry in _tdx_failure_logs.results | default([]) %}
               {% if entry.log is defined and entry.log | trim %}
               {% set ns.has_logs = true %}

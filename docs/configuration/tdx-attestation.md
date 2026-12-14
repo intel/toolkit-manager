@@ -290,7 +290,7 @@ Optional settings, also in `global_config.yaml`:
 | `tdx_attestation_wait_delay` | `30` | Seconds between two checks |
 | `tdx_attestation_enabled` | `true` | `false` turns the attestation gate off: the installer starts no attestation Pod and deletes one that an earlier install started. For development only |
 
-The installer waits in two steps, each up to `tdx_attestation_wait_retries` × `tdx_attestation_wait_delay` seconds (10 minutes by default): first until the DaemonSet has scheduled its Pods, then until they are Ready. It stops early when a Pod fails, also when a failed container was restarted. Before it attests, each Pod pulls its images, installs packages, and builds `trustee-attester`, which can take several minutes. Raise the values when the TD has few vCPUs or a slow network, and the installer times out while the `build-trustee-attester` container is still running.
+The installer waits in two steps, each up to `tdx_attestation_wait_retries` × `tdx_attestation_wait_delay` seconds (10 minutes by default): first until the DaemonSet has scheduled its Pods, then until they are Ready. It stops early when no node matches `tdx_node_selector`, and when a Pod fails, also when a failed container was restarted. Only Pods of the DaemonSet's current template count: after a settings change, a Pod that is being replaced does not fail the new rollout. Before it attests, each Pod pulls its images, installs packages, and builds `trustee-attester`, which can take several minutes. Raise the values when the TD has few vCPUs or a slow network, and the installer times out while the `build-trustee-attester` container is still running.
 
 Then install with the normal installer command, `./toolkit_manager.sh install <layer> --env <environment>`. The `tdx` component is part of the `infrastructure` layer, so installing any layer above it runs the attestation first, for example:
 
@@ -340,7 +340,7 @@ The installer's `validate` action checks the same: it fails unless every attesta
 ./toolkit_manager.sh validate tdx --env <environment>
 ```
 
-When attestation fails, the installer stops at the task `tdx | Fail attestation readiness`. Its message names the wait that failed, says when no node matches `tdx_node_selector` or when the wait timed out, lists each Pod's phase and the state of its containers (with the last exit code of a restarted container), and ends with the last log lines of the `one-td-support-checks`, `build-trustee-attester` (last 20 lines), and `tdx-attestation` containers. Read the full build log with `kubectl -n tdx-system logs <pod> -c build-trustee-attester`. On the Trustee host, `docker compose logs --tail=100 kbs as` shows why a request was refused.
+When attestation fails, the installer stops at the task `tdx | Fail attestation readiness`. Its message names the wait that failed, says when no node matches `tdx_node_selector` or when the wait timed out, lists each Pod's phase and the state of its containers (with the last exit code of a restarted container), and ends with the last log lines: first, for a container that was restarted, the last 30 lines of the run before the restart (the run that failed), then the current logs of the `one-td-support-checks`, `build-trustee-attester` (last 20 lines), and `tdx-attestation` containers. Pods that are being deleted or run an earlier template are left out. Read the full build log with `kubectl -n tdx-system logs <pod> -c build-trustee-attester`. On the Trustee host, `docker compose logs --tail=100 kbs as` shows why a request was refused.
 
 | Message | Likely cause |
 |---|---|
@@ -350,7 +350,7 @@ When attestation fails, the installer stops at the task `tdx | Fail attestation 
 | `ERROR: TDX attestation or KBS resource retrieval failed.` | Trustee is unreachable (check `kbs_address`, `no_proxy`, and the firewall), Trustee refused the TD (check the reference values), or the resource at `kbs_attestation_resource_path` does not exist |
 | `ERROR: KBS returned an empty resource.` | The resource file in KBS storage is empty |
 
-After a fix, delete the attestation Pods so that they start again, then rerun the installer command:
+After a fix in the deployment settings (for example `kbs_address` or `tdx_node_selector`), rerun the installer command: it replaces the DaemonSet with the new settings, and its Pods restart. After a fix elsewhere (for example on the Trustee host), delete the attestation Pods so that they start again, then rerun the installer command:
 
 ```bash
 kubectl -n tdx-system delete pod -l app.kubernetes.io/name=tdx-attestation
