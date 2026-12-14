@@ -1,0 +1,33 @@
+---
+- name: "tdx | validate | Attestation turned off"
+  ansible.builtin.debug:
+    msg: "tdx_attestation_enabled is false: no attestation DaemonSet to check."
+  when: not tdx_attestation_enabled | bool
+
+- name: "tdx | validate | Check attestation DaemonSet"
+  when: tdx_attestation_enabled | bool
+  block:
+    - name: "tdx | validate | Get attestation DaemonSet"
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: DaemonSet
+        name: tdx-attestation
+        namespace: tdx-system
+      register: _tdx_val_ds
+
+    - name: "tdx | validate | Assert all attestation Pods are Ready"
+      vars:
+        _status: "{{ (_tdx_val_ds.resources | first | default({})).status | default({}) }}"
+      ansible.builtin.assert:
+        that:
+          - _tdx_val_ds.resources | length > 0
+          - (_status.desiredNumberScheduled | default(0) | int) > 0
+          - (_status.numberReady | default(0) | int) == (_status.desiredNumberScheduled | int)
+        fail_msg: >-
+          {% if _tdx_val_ds.resources | length == 0 %}The DaemonSet tdx-system/tdx-attestation does not exist:
+          run the tdx install.{% elif (_status.desiredNumberScheduled | default(0) | int) == 0 %}The DaemonSet
+          tdx-system/tdx-attestation schedules no Pod: no node matches tdx_node_selector.{% else %}Only
+          {{ _status.numberReady | default(0) }} of {{ _status.desiredNumberScheduled }} attestation Pods are
+          Ready: see kubectl -n tdx-system logs daemonset/tdx-attestation -c tdx-attestation.{% endif %}
+        success_msg: >-
+          TDX attestation passed on all {{ _status.desiredNumberScheduled | default(0) }} node(s).

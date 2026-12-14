@@ -311,6 +311,12 @@ kubectl -n tdx-system logs daemonset/tdx-attestation -c tdx-attestation
 TDX attestation passed: KBS resource retrieved successfully.
 ```
 
+The installer's `validate` action checks the same: it fails unless every attestation Pod is Ready.
+
+```bash
+./toolkit_manager.sh validate tdx --env <environment>
+```
+
 When attestation fails, the installer stops at the task `tdx | Fail attestation readiness` and prints the logs of the `one-td-support-checks` and `tdx-attestation` containers. The build log is not printed; read it with `kubectl -n tdx-system logs <pod> -c build-trustee-attester`. On the Trustee host, `docker compose logs --tail=100 kbs as` shows why a request was refused.
 
 | Message | Likely cause |
