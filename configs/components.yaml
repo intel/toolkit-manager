@@ -196,7 +196,7 @@ components:
   - name: headlamp
     layer: platform
     teardown: both
-    enabled: "{{ headlamp_enabled | default(false) | bool and cluster_distribution | default('kubernetes') != 'openshift' }}"
+    enabled: "{{ headlamp_enabled | default(true) | bool and cluster_distribution | default('kubernetes') != 'openshift' }}"
     depends_on: [cert_manager, gateway, keycloak]
 
   - name: object_store

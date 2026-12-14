@@ -2,8 +2,8 @@
 # =============================================================================
 # Envoy Gateway — provider for roles/gateway (gateway_provider: envoy)
 # =============================================================================
-# Release lines: baseline by default; envoy_gateway_upgrade: true selects latest
-# for new installs and upgrades this platform's own older release (never
+# Release lines: latest by default; envoy_gateway_upgrade: false keeps baseline. Latest goes
+# to new installs and upgrades this platform's own older release (never
 # downgrades). Envoy AI Gateway follows the installed minor (envoy_ai_gateway).
 # envoy_proxy: data-plane image set on every EnvoyProxy of this release; the
 # releases' own defaults still trust the compromised eMudhra CA roots.
@@ -17,7 +17,7 @@ envoy_gateway_releases:
     version: "1.10.0"
     gateway_api: "1.6.1"
     envoy_proxy: "docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded"
-envoy_gateway_upgrade: false
+envoy_gateway_upgrade: true
 # How long a started SSO login may take; matches the realm's accessCodeLifespanLogin (Keycloak default 30m), change both together.
 envoy_gateway_oidc_login_ttl: "1800s"
 # Controller version detect recorded; empty when unknown.
