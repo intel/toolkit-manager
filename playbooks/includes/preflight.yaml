@@ -307,13 +307,13 @@
       Must be one of: nri-balloons (default), kubelet-static, best-effort.
     quiet: true
 
-- name: "Preflight - TDX: require best-effort CPU policy"
+- name: "Preflight - TDX: require a supported CPU policy"
   ansible.builtin.assert:
     that:
-      - (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort'
+      - (kubernetes_cpu_policy | default('nri-balloons')) in ['nri-balloons', 'best-effort']
     fail_msg: >-
-      tdx_enabled=true requires kubernetes_cpu_policy='best-effort'.
-      Set kubernetes_cpu_policy: "best-effort" in your environment's global_config.yaml.
+      tdx_enabled=true supports kubernetes_cpu_policy 'nri-balloons' (the default; recommended
+      for model serving) or 'best-effort'.
       Current policy: '{{ kubernetes_cpu_policy | default('nri-balloons') }}'.
     quiet: true
   when: tdx_enabled | default(false) | bool
