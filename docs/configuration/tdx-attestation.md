@@ -277,7 +277,7 @@ Intel® TDX supports two CPU policies (see [CPU policy](configuration.md#cpu-pol
 - `nri-balloons` (the default): recommended for model serving.
 - `best-effort`: no CPU pinning. This policy is unrelated to the Kubernetes Pod `BestEffort` QoS class.
 
-Preflight rejects `tdx_enabled: true` with `kubelet-static`: that policy is not tested with Intel® TDX. Preflight also stops the install when `kbs_address` is empty or does not start with `http://` or `https://`.
+Preflight rejects `tdx_enabled: true` with `kubelet-static`: that policy is not tested with Intel® TDX. While `tdx_attestation_enabled` is true, preflight also stops the install when `kbs_address` is empty or does not start with `http://` or `https://`.
 
 Optional settings, also in `global_config.yaml`:
 
@@ -288,9 +288,9 @@ Optional settings, also in `global_config.yaml`:
 | `tdx_guest_components_ref` | `8baed6d16e5df610c0c8973876e8d38c4bdad6b2` | The [guest-components](https://github.com/confidential-containers/guest-components) commit the attestation Pod builds `trustee-attester` from. A full commit id, or a tag |
 | `tdx_attestation_wait_retries` | `20` | How many times the installer checks the attestation Pods |
 | `tdx_attestation_wait_delay` | `30` | Seconds between two checks |
-| `tdx_attestation_enabled` | `true` | `false` turns the attestation gate off: the installer starts no attestation Pod. For development only |
+| `tdx_attestation_enabled` | `true` | `false` turns the attestation gate off: the installer starts no attestation Pod and deletes one that an earlier install started. For development only |
 
-The installer waits in two steps, each up to `tdx_attestation_wait_retries` × `tdx_attestation_wait_delay` seconds (10 minutes by default): first until the DaemonSet has scheduled its Pods, then until they are Ready. It stops early when a Pod fails. Before it attests, each Pod pulls its images, installs packages, and builds `trustee-attester`, which can take several minutes. Raise the values when the TD has few vCPUs or a slow network, and the installer times out while the `build-trustee-attester` container is still running.
+The installer waits in two steps, each up to `tdx_attestation_wait_retries` × `tdx_attestation_wait_delay` seconds (10 minutes by default): first until the DaemonSet has scheduled its Pods, then until they are Ready. It stops early when a Pod fails, also when a failed container was restarted. Before it attests, each Pod pulls its images, installs packages, and builds `trustee-attester`, which can take several minutes. Raise the values when the TD has few vCPUs or a slow network, and the installer times out while the `build-trustee-attester` container is still running.
 
 Then install with the normal installer command, `./toolkit_manager.sh install <layer> --env <environment>`. The `tdx` component is part of the `infrastructure` layer, so installing any layer above it runs the attestation first, for example:
 
@@ -340,12 +340,13 @@ The installer's `validate` action checks the same: it fails unless every attesta
 ./toolkit_manager.sh validate tdx --env <environment>
 ```
 
-When attestation fails, the installer stops at the task `tdx | Fail attestation readiness`. Its message names the wait that failed, says when no node matches `tdx_node_selector` or when the wait timed out, lists each Pod's phase and the state of its containers, and ends with the last log lines of the `one-td-support-checks`, `build-trustee-attester` (last 20 lines), and `tdx-attestation` containers. Read the full build log with `kubectl -n tdx-system logs <pod> -c build-trustee-attester`. On the Trustee host, `docker compose logs --tail=100 kbs as` shows why a request was refused.
+When attestation fails, the installer stops at the task `tdx | Fail attestation readiness`. Its message names the wait that failed, says when no node matches `tdx_node_selector` or when the wait timed out, lists each Pod's phase and the state of its containers (with the last exit code of a restarted container), and ends with the last log lines of the `one-td-support-checks`, `build-trustee-attester` (last 20 lines), and `tdx-attestation` containers. Read the full build log with `kubectl -n tdx-system logs <pod> -c build-trustee-attester`. On the Trustee host, `docker compose logs --tail=100 kbs as` shows why a request was refused.
 
 | Message | Likely cause |
 |---|---|
 | `ERROR: The node's kernel does not support TDX.` | The check reads `/boot/config-$(uname -r)`. Either the kernel is built without `CONFIG_INTEL_TDX_GUEST`, or `/boot` is not mounted in the TD |
 | `ERROR: The TDX guest device is absent on the node.` | `/dev/tdx_guest` is missing: the node is not an Intel® TDX guest, or its TDX guest driver is not loaded |
+| `ERROR: configfs-tsm (/sys/kernel/config/tsm/report) is not available on the node.` | configfs is not mounted at `/sys/kernel/config` on the node (`mount -t configfs none /sys/kernel/config`), or the kernel lacks TSM report support (`CONFIG_TSM_REPORTS`) |
 | `ERROR: TDX attestation or KBS resource retrieval failed.` | Trustee is unreachable (check `kbs_address`, `no_proxy`, and the firewall), Trustee refused the TD (check the reference values), or the resource at `kbs_attestation_resource_path` does not exist |
 | `ERROR: KBS returned an empty resource.` | The resource file in KBS storage is empty |
 
@@ -359,7 +360,7 @@ The attestation also runs again whenever the Pod restarts, for example after the
 
 ### Upgrade from an earlier install
 
-Earlier versions installed the NRI device-injector plugin (the `nri_device_injector` component) to mount configfs into the attestation Pod. The attestation Pod now mounts the node's `/sys/kernel/config` directly, and the plugin is no longer installed or removed by the installer. On a cluster that still runs it, delete it:
+Clusters installed from earlier versions of this change (PR #83) have the NRI device-injector plugin (the `nri_device_injector` component), which mounted configfs into the attestation Pod. The attestation Pod now mounts the node's `/sys/kernel/config` directly, and the plugin is no longer installed or removed by the installer. On a cluster that still runs it, delete it:
 
 ```bash
 kubectl -n kube-system delete daemonset nri-plugin-device-injector

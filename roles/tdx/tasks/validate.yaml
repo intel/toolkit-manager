@@ -17,16 +17,26 @@
 
     - name: "tdx | validate | Assert all attestation Pods are Ready"
       vars:
-        _status: "{{ (_tdx_val_ds.resources | first | default({})).status | default({}) }}"
+        _ds: "{{ _tdx_val_ds.resources | first | default({}) }}"
+        _status: "{{ _ds.status | default({}) }}"
+        _rolled_out: >-
+          {{ (_status.updatedNumberScheduled | default(0) | int) == (_status.desiredNumberScheduled | default(0) | int)
+             and (_status.observedGeneration | default(0) | int) >= (_ds.metadata.generation | default(0) | int) }}
       ansible.builtin.assert:
         that:
           - _tdx_val_ds.resources | length > 0
           - (_status.desiredNumberScheduled | default(0) | int) > 0
+          - (_status.updatedNumberScheduled | default(0) | int) == (_status.desiredNumberScheduled | int)
+          - (_status.observedGeneration | default(0) | int) >= (_ds.metadata.generation | default(0) | int)
           - (_status.numberReady | default(0) | int) == (_status.desiredNumberScheduled | int)
         fail_msg: >-
           {% if _tdx_val_ds.resources | length == 0 %}The DaemonSet tdx-system/tdx-attestation does not exist:
           run the tdx install.{% elif (_status.desiredNumberScheduled | default(0) | int) == 0 %}The DaemonSet
-          tdx-system/tdx-attestation schedules no Pod: no node matches tdx_node_selector.{% else %}Only
+          tdx-system/tdx-attestation schedules no Pod: no node matches tdx_node_selector.{% elif not (_rolled_out | bool) %}The
+          DaemonSet tdx-system/tdx-attestation has not finished its rollout: {{ _status.updatedNumberScheduled | default(0) }}
+          of {{ _status.desiredNumberScheduled }} Pods run its current template (observed generation
+          {{ _status.observedGeneration | default(0) }}, generation {{ _ds.metadata.generation | default(0) }}): see
+          kubectl -n tdx-system rollout status daemonset/tdx-attestation.{% else %}Only
           {{ _status.numberReady | default(0) }} of {{ _status.desiredNumberScheduled }} attestation Pods are
           Ready: see kubectl -n tdx-system logs daemonset/tdx-attestation -c tdx-attestation.{% endif %}
         success_msg: >-

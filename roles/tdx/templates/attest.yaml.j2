@@ -61,7 +61,7 @@ spec:
             - name: no_proxy
               value: "{{ no_proxy | default('') }}"
             - name: GUEST_COMPONENTS_REF
-              value: {{ tdx_guest_components_ref | to_json }}
+              value: {{ tdx_guest_components_ref | string | to_json }}
           command:
             - /bin/sh
             - -ec
@@ -79,7 +79,7 @@ spec:
               echo "trustee-attester build started at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
               CARGO_PROFILE_RELEASE_LTO=false \
               CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
-              cargo build --release -p kbs_protocol \
+              cargo build --release --locked -p kbs_protocol \
                 --bin trustee-attester \
                 --no-default-features \
                 --features bin,background_check,tdx-attester
@@ -106,9 +106,9 @@ spec:
             - name: no_proxy
               value: "{{ no_proxy | default('') }}"
             - name: KBS_ADDRESS
-              value: {{ kbs_address | to_json }}
+              value: {{ kbs_address | trim | to_json }}
             - name: KBS_RESOURCE_PATH
-              value: {{ kbs_attestation_resource_path | to_json }}
+              value: {{ kbs_attestation_resource_path | string | to_json }}
           securityContext:
             privileged: true
           readinessProbe:
@@ -125,6 +125,7 @@ spec:
               apt-get install -y --no-install-recommends ca-certificates libssl3t64 || exit $?
               (
               set -eu
+              [ -d /sys/kernel/config/tsm/report ] || { echo "ERROR: configfs-tsm (/sys/kernel/config/tsm/report) is not available on the node." >&2; exit 1; }
               if ! resource=$(/usr/local/bin/trustee-attester --url "$KBS_ADDRESS" \
                 get-resource --path "$KBS_RESOURCE_PATH"); then
                 echo "ERROR: TDX attestation or KBS resource retrieval failed." >&2
