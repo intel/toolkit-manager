@@ -60,14 +60,20 @@ spec:
               value: "{{ https_proxy | default('') }}"
             - name: no_proxy
               value: "{{ no_proxy | default('') }}"
+            - name: GUEST_COMPONENTS_REF
+              value: {{ tdx_guest_components_ref | to_json }}
           command:
             - /bin/sh
             - -ec
             - |
               apt-get update
               apt-get install -y --no-install-recommends ca-certificates cmake git libssl-dev pkg-config
-              git clone --depth 1 https://github.com/confidential-containers/guest-components.git /src/guest-components
+              git init -q /src/guest-components
               cd /src/guest-components
+              git remote add origin https://github.com/confidential-containers/guest-components.git
+              git fetch --depth 1 origin "$GUEST_COMPONENTS_REF"
+              git checkout -q FETCH_HEAD
+              echo "guest-components commit: $(git rev-parse HEAD)"
 
               build_started=$(date +%s)
               echo "trustee-attester build started at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -99,6 +105,10 @@ spec:
               value: "{{ https_proxy | default('') }}"
             - name: no_proxy
               value: "{{ no_proxy | default('') }}"
+            - name: KBS_ADDRESS
+              value: {{ kbs_address | to_json }}
+            - name: KBS_RESOURCE_PATH
+              value: {{ kbs_attestation_resource_path | to_json }}
           securityContext:
             privileged: true
           readinessProbe:
@@ -115,8 +125,8 @@ spec:
               apt-get install -y --no-install-recommends ca-certificates libssl3t64 || exit $?
               (
               set -eu
-              if ! resource=$(/usr/local/bin/trustee-attester --url "{{ kbs_address }}" \
-                get-resource --path "{{ kbs_attestation_resource_path }}"); then
+              if ! resource=$(/usr/local/bin/trustee-attester --url "$KBS_ADDRESS" \
+                get-resource --path "$KBS_RESOURCE_PATH"); then
                 echo "ERROR: TDX attestation or KBS resource retrieval failed." >&2
                 exit 1
               fi
