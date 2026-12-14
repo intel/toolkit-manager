@@ -6,13 +6,26 @@ The whole Kubernetes cluster runs inside one Intel® TDX guest, a Trust Domain (
 
 > **Deployment note:** The upstream Docker Compose setup is intended for evaluation and proof-of-concept use. For production, use a hardened Trustee deployment, enable HTTPS, restrict network access, pin image versions, and protect the generated keys and reference values.
 
+## What this proves, and what it doesn't
+
+The attestation is a gate in the installer. Before the platform and the solutions deploy, the attestation Pod on each node asks the TD's hardware for a quote, sends it to Trustee, and fetches a test resource. Trustee checks that Intel signed the quote and that its `RTMR1` and `RTMR2` registers match the reference values. The installer goes on only when every Pod got the resource.
+
+This catches mistakes: installing on a machine without Intel® TDX, a TD booted with an unexpected kernel, initrd, or kernel command line, or a wrong Trustee address. It is not a protection against a malicious host:
+
+- The Pod runs inside the TD, but the host runs the TD and carries its network traffic. With a plain `http://` Trustee address, nothing in the Pod checks that it talks to the real Trustee, so the host can answer in Trustee's place and the gate passes.
+- Trustee's decision gates only the install. The test resource it releases is not used afterwards, and no workload needs anything from Trustee to start.
+- The policy patch in this guide turns off three of Trustee's checks; see [Patch the attestation policy](#patch-the-attestation-policy).
+
+Real protection needs secrets, such as data or model keys, that the workloads get only from Trustee after an attestation, over a connection the host cannot impersonate.
+
 ## Before you begin
 
 - **Intel® TDX host:** a bare-metal server with Intel® TDX enabled in the BIOS, set up as described in the next section, including the quote generation service the TD uses to get its quotes signed.
 - **TD size:** the vCPU count, memory, and disk size depend on the solution you deploy in the TD. Use the system requirements in that solution's documentation. The `tdx-measure` metadata must use the same vCPU count and memory as the TD.
 - **Trustee host:** a trusted Linux host with Docker Engine and the Docker Compose plugin, reachable from the TD on TCP `8080`.
 - **Administration host for `tdx-measure`:** a trusted Linux host with the Rust toolchain. Indirect boot (QCOW2 image) also needs `guestfish`, for example `sudo apt-get install libguestfs-tools` on Ubuntu. Direct boot with generated ACPI tables needs Docker with Buildx.
-- **Network access from the TD:** when the attestation Pod starts, it pulls `busybox`, `rust`, and `debian` images from Docker Hub, installs Debian packages, clones `confidential-containers/guest-components` from GitHub, and builds `trustee-attester` with crates from crates.io. Behind a proxy, see [Configure this deployment](#2-configure-this-deployment).
+- **TD guest OS:** a kernel with Intel® TDX guest support (`CONFIG_INTEL_TDX_GUEST`) and configfs quote reports (`CONFIG_TSM_REPORTS`), its kernel config file in `/boot`, the `/dev/tdx_guest` device, and configfs mounted at `/sys/kernel/config` (systemd mounts it at boot). The attestation Pod is privileged: it reads `/boot` and `/dev` and writes to `/sys/kernel/config` on the node.
+- **Network access from the TD:** each time the attestation Pod starts, it pulls the `busybox:1.36`, `rust:1.95.0-trixie`, and `debian:trixie-slim` images from Docker Hub, installs packages from the Debian mirrors, fetches the pinned `confidential-containers/guest-components` commit from GitHub, and builds `trustee-attester` with crates from crates.io and Git dependencies from GitHub. Behind a proxy, see [Configure this deployment](#2-configure-this-deployment).
 
 ## Prepare the Intel® TDX Guest VM
 
@@ -105,6 +118,8 @@ The header line must be `04 00 02 00 81 00 00 00` (quote version 4, Intel® TDX)
 - If both values equal `runtime-measurements.json`, use them.
 - If a value differs, use the value from the quote for this image. Find the cause before you rely on `tdx-measure` for later image updates.
 
+> **Warning:** a value taken from a quote is only as trustworthy as that boot. The host started the TD, so Trustee then trusts whatever that first boot measured (trust on first use): a host that changed the firmware or the boot chain of that TD gets its own values accepted. Where `tdx-measure` is right, as for `RTMR2` (kernel, initrd, and command line) above, use its calculated value, which depends only on files you checked, and use the quote only to confirm it. Read the quote on a host that you trust.
+
 The register values change when the firmware, boot loader, kernel, initrd, or kernel command line change. Repeat this check after each such update.
 
 ## Install Cluster External Trustee
@@ -139,7 +154,13 @@ Keep the Compose service names used for internal Trustee traffic in `NO_PROXY` s
 
 #### Patch the attestation policy
 
-Before building Trustee, patch its existing CPU attestation policy at `attestation-service/src/ear_token/ear_default_policy_cpu.rego`. The commands below write the patch to a file, check that it applies, and then apply it. It removes the `mr_td` and `xfam` RVPS lookups and the `tcb_status == "UpToDate"` requirement from the standard bare-metal Intel® TDX policy branch while leaving the existing `RTMR1` and `RTMR2` lookups and all other policy checks unchanged. The `mr_td` and `xfam` lookups are removed because the `tdx-measure --runtime-only` workflow used in this guide does not provide `MR_TD` or `XFAM` reference values. Trustee's verifier still validates quote authenticity.
+Before building Trustee, patch its existing CPU attestation policy at `attestation-service/src/ear_token/ear_default_policy_cpu.rego`. The commands below write the patch to a file, check that it applies, and then apply it. It removes three checks from the bare-metal Intel® TDX branch of the policy, which weakens it:
+
+- `mr_td`: the TD's firmware is not checked. A TD started with different firmware could extend values of its choice into `RTMR1` and `RTMR2`, so matching registers prove less.
+- `xfam`: the TD's enabled CPU extended features are not checked.
+- `tcb_status == "UpToDate"`: platforms whose firmware or microcode lacks the latest Intel security updates are accepted.
+
+The `mr_td` and `xfam` lookups are removed because the `tdx-measure --runtime-only` workflow used in this guide does not provide `MR_TD` or `XFAM` reference values. The `RTMR1` and `RTMR2` lookups stay, and Trustee's verifier still checks that Intel signed the quote. For production, provide `MR_TD` and `XFAM` reference values and keep all three checks.
 
 ```bash
 cat > /tmp/tdx-policy.patch <<'PATCH'
@@ -157,7 +178,7 @@ PATCH
 git apply --unidiff-zero --check /tmp/tdx-policy.patch && git apply --unidiff-zero /tmp/tdx-policy.patch
 ```
 
-This patch preserves the existing Intel® TDX runtime-measurement checks and other policy behavior. If `git apply --check` fails, the checkout is not the version the patch was written for.
+If `git apply --check` fails, the checkout is not the version the patch was written for.
 
 #### Create the reference values
 
@@ -237,7 +258,7 @@ For example, if the Trustee host is `192.168.10.1`:
 kbs_address: "http://192.168.10.1:8080"
 ```
 
-With HTTPS enabled on Trustee, use its `https://` URL and configure the attestation workload to trust the issuing CA; do not disable certificate verification in production.
+A plain `http://` address is for evaluation: the host can impersonate Trustee (see [What this proves, and what it doesn't](#what-this-proves-and-what-it-doesnt)). The attestation Pod has no setting for a private CA yet, so a Trustee whose HTTPS certificate is signed by a private CA is not supported; adding one is a follow-up.
 
 **Behind a proxy:** the attestation Pod uses the `http_proxy`, `https_proxy`, and `no_proxy` values from `global_config.yaml` (see [Proxy](configuration.md#proxy)). Add the Trustee host, exactly as written in `kbs_address`, to `no_proxy`. Otherwise the Pod sends its requests to Trustee through the proxy and attestation fails. For example:
 
@@ -269,13 +290,15 @@ Optional settings, also in `global_config.yaml`:
 | `tdx_attestation_wait_delay` | `30` | Seconds between two checks |
 | `tdx_attestation_enabled` | `true` | `false` turns the attestation gate off: the installer starts no attestation Pod. For development only |
 
-The installer waits up to `tdx_attestation_wait_retries` × `tdx_attestation_wait_delay` seconds (10 minutes by default) for the attestation Pods to become Ready. It stops early when a Pod fails. Before it attests, each Pod pulls its images, installs packages, and builds `trustee-attester`, which can take several minutes. Raise the values when the TD has few vCPUs or a slow network, and the installer times out while the `build-trustee-attester` container is still running.
+The installer waits in two steps, each up to `tdx_attestation_wait_retries` × `tdx_attestation_wait_delay` seconds (10 minutes by default): first until the DaemonSet has scheduled its Pods, then until they are Ready. It stops early when a Pod fails. Before it attests, each Pod pulls its images, installs packages, and builds `trustee-attester`, which can take several minutes. Raise the values when the TD has few vCPUs or a slow network, and the installer times out while the `build-trustee-attester` container is still running.
 
-Then deploy the environment with the normal installer command, for example:
+Then install with the normal installer command, `./toolkit_manager.sh install <layer> --env <environment>`. The `tdx` component is part of the `infrastructure` layer, so installing any layer above it runs the attestation first, for example:
 
 ```bash
-./es_auto_installer.sh install --all --env <environment>
+./toolkit_manager.sh install inference --env <environment>
 ```
+
+On a cluster that is already installed, install just the component: `./toolkit_manager.sh install tdx --env <environment>`.
 
 The Intel® TDX attestation component reads `kbs_address` and contacts Trustee from its Kubernetes Pod.
 
@@ -345,6 +368,6 @@ kubectl -n kube-system delete daemonset nri-plugin-device-injector
 ## Security considerations
 
 - Trustee is part of the trusted computing base for deciding whether to accept a guest. Run it on a trusted, patched host and protect its KBS, AS, and RVPS configuration and data.
-- Take reference values only from a TD started from the trusted image, before it runs any workload. Anyone who can change that TD before you read its quote can change the values Trustee will trust.
+- Take reference values only from a TD started from the trusted image, before it runs any workload, on a host that you trust. Anyone who can change that TD, its firmware, or its boot chain before you read its quote can change the values Trustee will trust. Prefer values calculated by `tdx-measure` where they are right.
 - The upstream [Docker installation guide](https://confidentialcontainers.org/docs/attestation/installation/docker/) recommends Docker Compose for quick evaluation. Use the upstream [installation overview](https://confidentialcontainers.org/docs/attestation/installation/) to choose an appropriate production deployment method.
 - The CoCo [guest attestation API](https://confidentialcontainers.org/docs/features/get-attestation/) has separate security considerations. This guide configures the Trustee KBS endpoint used by this deployment; it does not replace Trustee verification with a direct evidence fetch.
