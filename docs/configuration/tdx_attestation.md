@@ -2,7 +2,17 @@
 
 Intel® Trust Domain Extensions (Intel® TDX) uses hardware-backed memory encryption to isolate a virtual machine's memory from the host and hypervisor, helping protect data while it is in use. This guide covers remote attestation of an Intel® TDX guest using Confidential Containers Trustee, which runs on a separate, trusted Docker host reachable by the Kubernetes cluster over the network.
 
+The whole Kubernetes cluster runs inside one Intel® TDX guest, a Trust Domain (TD), on a bare-metal server with Intel® TDX enabled. With `tdx_enabled: true`, the installer starts an attestation DaemonSet in the `tdx-system` namespace. Its Pod checks that the node is a TD, proves the TD's measurements to Trustee, and fetches a test resource from Trustee's Key Broker Service (KBS). The installation continues only after this succeeds.
+
 > **Deployment note:** The upstream Docker Compose setup is intended for evaluation and proof-of-concept use. For production, use a hardened Trustee deployment, enable HTTPS, restrict network access, pin image versions, and protect the generated keys and reference values.
+
+## Before you begin
+
+- **Intel® TDX host:** a bare-metal server with Intel® TDX enabled in the BIOS, set up as described in the next section, including the quote generation service the TD uses to get its quotes signed.
+- **TD size:** the vCPU count, memory, and disk size depend on the solution you deploy in the TD. Use the system requirements in that solution's documentation. The `tdx-measure` metadata must use the same vCPU count and memory as the TD.
+- **Trustee host:** a trusted Linux host with Docker Engine and the Docker Compose plugin, reachable from the TD on TCP `8080`.
+- **Administration host for `tdx-measure`:** a trusted Linux host with the Rust toolchain. Indirect boot (QCOW2 image) also needs `guestfish`, for example `sudo apt-get install libguestfs-tools` on Ubuntu. Direct boot with generated ACPI tables needs Docker with Buildx.
+- **Network access from the TD:** when the attestation Pod starts, it pulls `busybox`, `rust`, and `debian` images from Docker Hub, installs Debian packages, clones `confidential-containers/guest-components` from GitHub, and builds `trustee-attester` with crates from crates.io. Behind a proxy, see [Configure this deployment](#2-configure-this-deployment).
 
 ## Prepare the Intel® TDX Guest VM
 
@@ -10,15 +20,16 @@ Prepare the host and guest OS for Intel® TDX by following Intel's [Host OS Setu
 
 ## Prepare Reference Values
 
-Trustee's Attestation Service (AS) evaluates Intel® TDX evidence using its attestation policy, and its Reference Value Provider Service (RVPS) supplies expected measurements to that policy. The [`tdx-measure`](https://github.com/virtee/tdx-measure) tool calculates expected Intel® TDX measurements for a configured guest boot. Store its `RTMR1` and `RTMR2` output as RVPS reference-value files and have Rego query those values; do not hardcode the measurements in the policy. The tool does not configure Trustee or validate a live guest by itself.
+Trustee's Attestation Service (AS) evaluates Intel® TDX evidence using its attestation policy, and its Reference Value Provider Service (RVPS) supplies expected measurements to that policy. The [`tdx-measure`](https://github.com/virtee/tdx-measure) tool calculates expected Intel® TDX measurements for a configured guest boot. Store its `RTMR1` and `RTMR2` output as RVPS reference-value files and have Rego query those values; do not hardcode the measurements in the policy. The tool does not configure Trustee or validate a live guest by itself, so [check its values against a running TD](#check-the-values-against-a-running-td) before you rely on them.
 
 ### Build `tdx-measure`
 
-On a trusted Linux administration host, install the Rust prerequisites described in the upstream README, then build the CLI:
+On a trusted Linux administration host, install the Rust prerequisites described in the upstream README, then build the CLI. Pin a commit instead of building the latest code; this guide was tested with commit `08fc620`:
 
 ```bash
 git clone https://github.com/virtee/tdx-measure.git
 cd tdx-measure
+git checkout 08fc620
 cargo build --release
 ```
 
@@ -29,9 +40,11 @@ The executable is created at `target/release/tdx-measure`. Generating ACPI table
 Create a `metadata.json` that describes the **same guest boot configuration** that Trustee will attest. The metadata includes the platform settings (such as vCPU count, memory, and firmware) and boot-specific inputs:
 
 - **Direct boot:** kernel, initrd, and kernel command line. ACPI tables can be generated with `--create-acpi-tables` for the distributions supported by the tool, or supplied from the target guest.
-- **Indirect boot:** the guest QCOW2 image, kernel command line, and Secure Boot inputs such as MOK and SBAT variables. Firmware and boot-variable files should come from a guest configured identically to the target.
+- **Indirect boot:** the guest QCOW2 image, kernel command line, and Secure Boot inputs such as MOK and SBAT variables. Firmware and boot-variable files should come from a guest configured identically to the target. `tdx-measure` reads the image with `guestfish`; run it as root if `guestfish` cannot read the host kernel in `/boot`.
 
 See the upstream [tdx-measure README](https://github.com/virtee/tdx-measure#readme) for the exact schema and input-file sources. Differences in firmware, boot chain, kernel/initrd, command line, or platform configuration can produce different register measurements.
+
+### Calculate the measurements
 
 Calculate and save the expected measurements:
 
@@ -59,18 +72,56 @@ The output has this shape (values below are placeholders; use the values generat
 
 The upstream tool warns that `--runtime-only` assumes a VM memory size greater than 2.75 GB. Review the [tdx-measure README](https://github.com/virtee/tdx-measure#readme) and confirm that this mode's assumptions match the target before using the measurements in the Trustee policy.
 
+### Check the values against a running TD
+
+A calculated value can differ from the TD's real value. For example, for a TD started with Canonical's `run_td` script and its stock `OVMF.tdx.fd` firmware, `tdx-measure` `08fc620` calculates a wrong `RTMR1`: it expects an event that this firmware does not record. `RTMR2` matches. With a wrong value in RVPS, Trustee refuses the TD and the installation stops.
+
+Compare the values with a quote from the TD itself. Start the TD with the exact image and boot configuration that you will deploy, before it runs any workload. Inside the TD, as root, ask the kernel for a quote through configfs:
+
+```bash
+mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
+R=/sys/kernel/config/tsm/report/refvals
+mkdir "$R"
+head -c 64 /dev/urandom > "$R/inblob"
+cat "$R/outblob" > /tmp/td-quote.bin
+rmdir "$R"
+```
+
+If reading `outblob` fails, the host's quote generation service is not working; see the Host OS Setup guide.
+
+Print the quote header and the two registers:
+
+```bash
+od -An -tx1 -N8 /tmp/td-quote.bin
+for r in 1 2; do
+  printf 'rtmr%s: ' "$r"
+  od -An -tx1 -v -j $((48 + 328 + 48 * r)) -N48 /tmp/td-quote.bin | tr -d ' \n'
+  echo
+done
+```
+
+The header line must be `04 00 02 00 81 00 00 00` (quote version 4, Intel® TDX). The quote has a 48-byte header followed by the TD report body; `RTMR1` and `RTMR2` are the 48-byte fields at body offsets 376 and 424.
+
+- If both values equal `runtime-measurements.json`, use them.
+- If a value differs, use the value from the quote for this image. Find the cause before you rely on `tdx-measure` for later image updates.
+
+The register values change when the firmware, boot loader, kernel, initrd, or kernel command line change. Repeat this check after each such update.
+
 ## Install Cluster External Trustee
 
 ### 1. Prepare the Trustee host
 
 Use a trusted Linux host with Docker Engine and the Docker Compose plugin installed. It must have a stable IP address or DNS name reachable from the Kubernetes nodes and Pods.
 
-Clone the official Trustee repository, customize its default policy, then build and start its Compose services:
+Clone the official Trustee repository. Pin a release tag or commit instead of building the latest code: the policy patch below uses line numbers, so it only fits the Trustee version it was written for. This guide was tested with commit `8b0f07877ee1564630f4c8fa204d4ea0eb3b0934` (41 commits after `v0.23.0`):
 
 ```bash
 git clone https://github.com/confidential-containers/trustee.git
 cd trustee
+git checkout 8b0f07877ee1564630f4c8fa204d4ea0eb3b0934
 ```
+
+#### Proxy for KBS
 
 To give the KBS container outbound proxy access, edit the existing `kbs.environment` list in `docker-compose.yml` and add the proxy variables. Use the proxy address reachable from the Trustee host, and keep the existing environment entries:
 
@@ -86,48 +137,9 @@ services:
 
 Keep the Compose service names used for internal Trustee traffic in `NO_PROXY` so calls to the Attestation Service and RVPS bypass the outbound proxy. If the stack is already running, recreate KBS to apply the environment change with `docker compose up -d kbs`; rebuilding the image is not needed for proxy-variable changes.
 
+#### Patch the attestation policy
+
 Before building Trustee, patch its existing CPU attestation policy at `attestation-service/src/ear_token/ear_default_policy_cpu.rego`. The commands below write the patch to a file, check that it applies, and then apply it. It removes the `mr_td` and `xfam` RVPS lookups and the `tcb_status == "UpToDate"` requirement from the standard bare-metal Intel® TDX policy branch while leaving the existing `RTMR1` and `RTMR2` lookups and all other policy checks unchanged. The `mr_td` and `xfam` lookups are removed because the `tdx-measure --runtime-only` workflow used in this guide does not provide `MR_TD` or `XFAM` reference values. Trustee's verifier still validates quote authenticity.
-
-Before starting Compose, create the two reference-value files under `kbs/data/reference-values/reference_value/`. The Compose configuration mounts `kbs/data/reference-values` into the RVPS container's reference-value storage. This layout was verified on the `demo_gpu` host at `/var/tmp/trustee/kbs/data/reference-values/reference_value/`. Each file uses the Trustee JSON format: `version`, `name`, `expiration` (a future UTC RFC 3339 timestamp), and `value` (an array containing the 96-character hexadecimal measurement from `runtime-measurements.json`).
-
-Create the directory from the Trustee checkout:
-
-```bash
-mkdir -p kbs/data/reference-values/reference_value
-```
-
-Create `kbs/data/reference-values/reference_value/rtmr_1`:
-
-```json
-{
-  "version": "0.1.0",
-  "name": "rtmr_1",
-  "expiration": "<future UTC timestamp, for example 2027-12-31T23:59:59Z>",
-  "value": ["<96-character rtmr1 value from runtime-measurements.json>"]
-}
-```
-
-Create `kbs/data/reference-values/reference_value/rtmr_2`:
-
-```json
-{
-  "version": "0.1.0",
-  "name": "rtmr_2",
-  "expiration": "<future UTC timestamp, for example 2027-12-31T23:59:59Z>",
-  "value": ["<96-character rtmr2 value from runtime-measurements.json>"]
-}
-```
-
-Keep each `name` identical to its filename and renew the references before they expire.
-
-Also provision a non-empty test resource for the attestation workload. From the same Trustee checkout, create it in the local KBS storage mounted by Compose:
-
-```bash
-mkdir -p kbs/data/kbs-storage
-printf '%s\n' 'tdx-attestation-test' > 'kbs/data/kbs-storage/default\x2Fkey\x2F1'
-```
-
-The default resource URI is `kbs:///default/key/1`. KBS LocalFs storage encodes the slashes in `default/key/1` as literal `\x2F` sequences, so the command creates a single file, not nested directories. Compose mounts this directory at `/opt/confidential-containers/kbs/repository` inside KBS. The resource is separate from the RVPS reference values and is not created automatically.
 
 ```bash
 cat > /tmp/tdx-policy.patch <<'PATCH'
@@ -145,13 +157,60 @@ PATCH
 git apply --unidiff-zero --check /tmp/tdx-policy.patch && git apply --unidiff-zero /tmp/tdx-policy.patch
 ```
 
-This patch preserves the existing Intel® TDX runtime-measurement checks and other policy behavior. Build and start Trustee after applying it:
+This patch preserves the existing Intel® TDX runtime-measurement checks and other policy behavior. If `git apply --check` fails, the checkout is not the version the patch was written for.
+
+#### Create the reference values
+
+Before starting Compose, create the two reference-value files under `kbs/data/reference-values/reference_value/`. The Compose configuration mounts `kbs/data/reference-values` into the RVPS container's reference-value storage. Each file uses the Trustee JSON format: `version`, `name`, `expiration` (a future UTC RFC 3339 timestamp), and `value` (an array containing the 96-character hexadecimal measurement that you [checked against a running TD](#check-the-values-against-a-running-td)).
+
+Create the directory from the Trustee checkout:
+
+```bash
+mkdir -p kbs/data/reference-values/reference_value
+```
+
+Create `kbs/data/reference-values/reference_value/rtmr_1`:
+
+```json
+{
+  "version": "0.1.0",
+  "name": "rtmr_1",
+  "expiration": "<future UTC timestamp, for example 2027-12-31T23:59:59Z>",
+  "value": ["<96-character rtmr1 value>"]
+}
+```
+
+Create `kbs/data/reference-values/reference_value/rtmr_2`:
+
+```json
+{
+  "version": "0.1.0",
+  "name": "rtmr_2",
+  "expiration": "<future UTC timestamp, for example 2027-12-31T23:59:59Z>",
+  "value": ["<96-character rtmr2 value>"]
+}
+```
+
+Keep each `name` identical to its filename and renew the references before they expire. To accept more than one TD image, add each image's value to the `value` array. After changing a file on a running Trustee, restart RVPS with `docker compose restart rvps`.
+
+#### Create the test resource
+
+Also provision a non-empty test resource for the attestation workload. From the same Trustee checkout, create it in the local KBS storage mounted by Compose:
+
+```bash
+mkdir -p kbs/data/kbs-storage
+printf '%s\n' 'tdx-attestation-test' > 'kbs/data/kbs-storage/default\x2Fkey\x2F1'
+```
+
+The default resource URI is `kbs:///default/key/1`. KBS LocalFs storage encodes the slashes in `default/key/1` as literal `\x2F` sequences, so the command creates a single file, not nested directories. Compose mounts this directory at `/opt/confidential-containers/kbs/repository` inside KBS. The resource is separate from the RVPS reference values and is not created automatically.
+
+#### Build and start Trustee
 
 ```bash
 docker compose up -d --build
 ```
 
-Building is required for this policy change: the AS binary embeds `ear_default_policy_cpu.rego` at compile time. The command above builds and starts the full Compose stack for the initial deployment. For a later policy-only update, rebuild and recreate just AS with `docker compose up -d --build as`.
+Building is required for the policy change: the AS binary embeds `ear_default_policy_cpu.rego` at compile time. The command above builds and starts the full Compose stack for the initial deployment. For a later policy-only update, rebuild and recreate just AS with `docker compose up -d --build as`.
 
 The Compose file builds and starts the KBS, Attestation Service (AS), Reference Value Provider Service (RVPS), and setup service from the repository's Dockerfiles. Check startup and logs:
 
@@ -180,16 +239,35 @@ kbs_address: "http://192.168.10.1:8080"
 
 With HTTPS enabled on Trustee, use its `https://` URL and configure the attestation workload to trust the issuing CA; do not disable certificate verification in production.
 
-Intel® TDX deployments require the `best-effort` CPU policy. Set both values in the target environment's `global_config.yaml`:
+**Behind a proxy:** the attestation Pod uses the `http_proxy`, `https_proxy`, and `no_proxy` values from `global_config.yaml` (see [Proxy](configuration.md#proxy)). Add the Trustee host, exactly as written in `kbs_address`, to `no_proxy`. Otherwise the Pod sends its requests to Trustee through the proxy and attestation fails. For example:
+
+```yaml
+no_proxy: "localhost,127.0.0.1,.svc,.cluster.local,.monitoring,10.233.0.0/18,10.233.64.0/18,<node-subnet>,192.168.10.1"
+```
+
+Enable Intel® TDX in the same file:
 
 ```yaml
 tdx_enabled: true
-kubernetes_cpu_policy: "best-effort"
 ```
 
-Preflight rejects `tdx_enabled: true` with `nri-balloons` (the default) or `kubelet-static`. The `best-effort` CPU policy disables CPU pinning: NRI CPU balloons are disabled, and the kubelet CPU and topology managers are set to `none`. This policy is unrelated to the Kubernetes Pod `BestEffort` QoS class.
+Intel® TDX supports two CPU policies (see [CPU policy](configuration.md#cpu-policy)):
 
-If the cluster already uses NRI CPU balloons, remove the existing NRI deployment and recreate workloads with NRI balloon annotations removed before switching policies. Changing the configuration alone does not uninstall NRI or migrate existing Pods.
+- `nri-balloons` (the default): recommended for model serving.
+- `best-effort`: no CPU pinning. This policy is unrelated to the Kubernetes Pod `BestEffort` QoS class.
+
+Preflight rejects `tdx_enabled: true` with `kubelet-static`.
+
+Optional settings, also in `global_config.yaml`:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `kbs_attestation_resource_path` | `kbs:///default/key/1` | The KBS resource the attestation Pod fetches. It must exist and be non-empty |
+| `tdx_node_selector` | `{}` (every node) | Node labels that select the nodes that run the attestation Pod |
+| `tdx_attestation_wait_retries` | `20` | How many times the installer checks the attestation Pods |
+| `tdx_attestation_wait_delay` | `30` | Seconds between two checks |
+
+The installer waits up to `tdx_attestation_wait_retries` × `tdx_attestation_wait_delay` seconds (10 minutes by default) for the attestation Pods to become Ready. It stops early when a Pod fails. Before it attests, each Pod pulls its images, installs packages, and builds `trustee-attester`, which can take several minutes. Raise the values when the TD has few vCPUs or a slow network, and the installer times out while the `build-trustee-attester` container is still running.
 
 Then deploy the environment with the normal installer command, for example:
 
@@ -211,10 +289,46 @@ kubectl run kbs-connectivity --rm -i --restart=Never \
     http://<trustee-host-or-ip>:8080/
 ```
 
-An HTTP response (including `404` for an unhandled root path) confirms network reachability; it does **not** prove that attestation succeeded. Verify attestation by running the Intel® TDX installation and checking its Ansible result and the attestation Pod logs.
+An HTTP response (including `404` for an unhandled root path) confirms network reachability; it does **not** prove that attestation succeeded. This Pod does not use the proxy settings; the attestation Pod does.
+
+### 4. Verify attestation
+
+Check that the attestation Pods are Ready:
+
+```bash
+kubectl -n tdx-system get pods -l app.kubernetes.io/name=tdx-attestation
+```
+
+Each Pod shows `1/1` and `Running`. Its log ends with the line that shows that Trustee accepted the TD and KBS released the resource:
+
+```bash
+kubectl -n tdx-system logs daemonset/tdx-attestation -c tdx-attestation
+```
+
+```text
+TDX attestation passed: KBS resource retrieved successfully.
+```
+
+When attestation fails, the installer stops at the task `tdx | Fail attestation readiness` and prints the logs of the `one-td-support-checks` and `tdx-attestation` containers. The build log is not printed; read it with `kubectl -n tdx-system logs <pod> -c build-trustee-attester`. On the Trustee host, `docker compose logs --tail=100 kbs as` shows why a request was refused.
+
+| Message | Likely cause |
+|---|---|
+| `ERROR: The node's kernel does not support TDX.` | The check reads `/boot/config-$(uname -r)`. Either the kernel is built without `CONFIG_INTEL_TDX_GUEST`, or `/boot` is not mounted in the TD |
+| `ERROR: The TDX guest device is absent on the node.` | `/dev/tdx_guest` is missing: the node is not an Intel® TDX guest, or its TDX guest driver is not loaded |
+| `ERROR: TDX attestation or KBS resource retrieval failed.` | Trustee is unreachable (check `kbs_address`, `no_proxy`, and the firewall), Trustee refused the TD (check the reference values), or the resource at `kbs_attestation_resource_path` does not exist |
+| `ERROR: KBS returned an empty resource.` | The resource file in KBS storage is empty |
+
+After a fix, delete the attestation Pods so that they start again, then rerun the installer command:
+
+```bash
+kubectl -n tdx-system delete pod -l app.kubernetes.io/name=tdx-attestation
+```
+
+The attestation also runs again whenever the Pod restarts, for example after the TD reboots.
 
 ## Security considerations
 
 - Trustee is part of the trusted computing base for deciding whether to accept a guest. Run it on a trusted, patched host and protect its KBS, AS, and RVPS configuration and data.
+- Take reference values only from a TD started from the trusted image, before it runs any workload. Anyone who can change that TD before you read its quote can change the values Trustee will trust.
 - The upstream [Docker installation guide](https://confidentialcontainers.org/docs/attestation/installation/docker/) recommends Docker Compose for quick evaluation. Use the upstream [installation overview](https://confidentialcontainers.org/docs/attestation/installation/) to choose an appropriate production deployment method.
 - The CoCo [guest attestation API](https://confidentialcontainers.org/docs/features/get-attestation/) has separate security considerations. This guide configures the Trustee KBS endpoint used by this deployment; it does not replace Trustee verification with a direct evidence fetch.

@@ -85,6 +85,7 @@ Edit the YAML under `env/<name>/` and re-run `install`.
 | [Observability](configuration/observability.md) | Opening Grafana and signing in: local admin or Keycloak, roles, and the validate checks |
 | [Node topology](configuration/node-topology.md) | Separating platform and inference workloads on multi-node clusters |
 | [NRI CPU balloons](configuration/nri-cpu-balloons.md) | NUMA-aware CPU pinning for inference pods |
+| [Intel® TDX attestation](configuration/tdx_attestation.md) | Running the cluster in an Intel® TDX Trust Domain, attested by an external Trustee |
 
 ## Connect an application
 
