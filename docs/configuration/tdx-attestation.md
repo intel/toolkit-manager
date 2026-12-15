@@ -10,6 +10,8 @@ The whole Kubernetes cluster runs inside one Intel® TDX guest, a Trust Domain (
 
 The attestation is a gate in the installer. Before the platform and the solutions deploy, the attestation Pod on each node asks the TD's hardware for a quote, sends it to Trustee, and fetches a test resource. Trustee checks that Intel signed the quote and that its `RTMR1` and `RTMR2` registers match the reference values. The installer goes on only when every Pod got the resource.
 
+Each Pod attests once, when it starts, and then stays Ready. A later run of the installer with unchanged settings, or the `validate` action, checks that the Pods are Ready: it doesn't attest again. So a change on the Trustee side (a new policy, a removed reference value, or Trustee being down) shows only when the Pods restart, for example after the TD reboots. To attest again now, restart the Pods ([Verify attestation](#4-verify-attestation)).
+
 This catches mistakes: installing on a machine without Intel® TDX, a TD booted with an unexpected kernel, initrd, or kernel command line, or a wrong Trustee address. It is not a protection against a malicious host:
 
 - The Pod runs inside the TD, but the host runs the TD and carries its network traffic. With a plain `http://` Trustee address, nothing in the Pod checks that it talks to the real Trustee, so the host can answer in Trustee's place and the gate passes.
@@ -334,7 +336,12 @@ kubectl -n tdx-system logs daemonset/tdx-attestation -c tdx-attestation
 TDX attestation passed: KBS resource retrieved successfully.
 ```
 
-The installer's `validate` action checks the same: it fails unless every attestation Pod is Ready.
+The installer's `validate` action checks the same: it fails unless every attestation Pod is Ready. Ready means that the Pod attested when it started, not that it attested now. To attest again now, restart the Pods, wait until they are Ready again, then validate:
+
+```bash
+kubectl -n tdx-system rollout restart daemonset/tdx-attestation
+kubectl -n tdx-system rollout status daemonset/tdx-attestation --timeout=15m
+```
 
 ```bash
 ./toolkit_manager.sh validate tdx --env <environment>

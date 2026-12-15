@@ -170,7 +170,7 @@ is left as it is (or commented out).
 | `keda_enabled` | KEDA event-driven autoscaling (on OpenShift: the Custom Metrics Autoscaler). Default `false` |
 | `velero_enabled` | Whether the backup mechanism (Velero) is deployed. Default `false`; needs snapshot-capable storage (`nfs` or `ceph`) |
 | `kata_containers_enabled`, `kata_runtime` | Kata Containers microVM runtime for the Agent Toolkit sandbox. Default `false`; runtime `kata-fc` (Firecracker, default), `kata-qemu` or `both` — see [Kata Containers](#kata-containers) |
-| `tdx_enabled`, `kbs_address` | Run the cluster in one Intel® TDX Trust Domain and attest it with an external Trustee before anything else deploys. Default `false`; `kbs_address` (the Trustee URL) is then required — see [Intel® TDX](#intel-tdx) |
+| `tdx_enabled`, `kbs_address` | Run the cluster in one Intel® TDX Trust Domain and attest it with an external Trustee before the platform and the solutions deploy. Default `false`; `kbs_address` (the Trustee URL) is then required — see [Intel® TDX](#intel-tdx) |
 | `storage_backend` | Where persistent data lives: `local-path` (default), `nfs`, `ceph`, `netapp-trident` or `custom`. Must be shared storage for multi-node — see [Storage](#storage) |
 | `storage_custom_storageclass`, `storage_custom_rwx` | `custom` only: the StorageClass to use (required), and `false` for a class several nodes cannot share (default `true`) |
 | `object_store_backend` | S3 store for Loki, Tempo and Langfuse data: `seaweedfs` (default) or `external` — see [Object store](#object-store) |
