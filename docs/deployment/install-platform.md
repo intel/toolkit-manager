@@ -17,7 +17,7 @@ The installer sets up these layers automatically, each on top of the one before:
                                    Intel GPU device plugin (only on nodes with an Intel GPU); optional: Headlamp, KEDA, Velero
 3. Intel® Inference Toolkit     — from the inference repository: KServe, the Envoy AI Gateway and the model services
                                    (LiteLLM and Langfuse too in LiteLLM mode)
-4. Intel® Chatbot Toolkit   — opt-in (vector DB, ingestion, chat, UI) — requires init erag + install erag
+4. Intel® Chatbot Toolkit   — opt-in (vector DB, ingestion, chat, UI) — requires init chatbot + install chatbot
 ```
 
 You run **one command** and it installs every layer the target needs. `./toolkit_manager.sh show` lists every layer and component.
@@ -560,7 +560,7 @@ env/<name>/logs/status-cluster-20260817-152000.log
 ```bash
 # Environment setup
 ./toolkit_manager.sh configure                          # one-time machine prep
-./toolkit_manager.sh init <layer> --env <name>          # create new environment (layer: inference, erag, agent-toolkit)
+./toolkit_manager.sh init <layer> --env <name>          # create new environment (layer: inference, chatbot, agent-toolkit)
 ./toolkit_manager.sh show                               # list layers/components
 
 # Installation
@@ -660,7 +660,7 @@ When `auth_type=jwt` (the default), API clients authenticate with Keycloak token
 **Quick method — use the helper script:**
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 # Exports: TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL
 # Finds the gateway IP, Keycloak domain, and client credentials in the cluster
 ```
@@ -826,7 +826,7 @@ curl -s --cacert "$CA" --noproxy '*' \
 **Or use the built-in helper to get token + gateway details in one step:**
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 # Exports: TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL
 ```
 
@@ -877,7 +877,7 @@ import os
 from openai import OpenAI
 
 # GATEWAY_URL and TOKEN are set by the helper script
-# source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+# source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 client = OpenAI(
     base_url=os.environ["GATEWAY_URL"] + "/v1",   # https://inference.<domain>/v1
     api_key=os.environ["TOKEN"],
@@ -925,13 +925,13 @@ print(response.choices[0].message.content)
 **Keycloak — re-source the helper to get a fresh token:**
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 ```
 
 **For longer sessions** (e.g. 1 hour):
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh --lifespan 3600
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh --lifespan 3600
 ```
 
 ---
@@ -943,11 +943,11 @@ Intel® Chatbot Toolkit adds document ingestion, vector search, RAG pipelines, a
 **Quick path:**
 
 ```bash
-./toolkit_manager.sh init erag --env <name>
-./toolkit_manager.sh install erag --env <name>
+./toolkit_manager.sh init chatbot --env <name>
+./toolkit_manager.sh install chatbot --env <name>
 ```
 
-The `init erag` command downloads the inference and Intel® Chatbot Toolkit repositories (dependencies first), creates `env/<name>/config.erag.yaml` from the selected pipeline flavour (default: `chatqna`; pick another with `--flavour`), and records the layer in `env/<name>/.solutions.yaml`. The `install erag` command first installs whatever it needs that is missing (infrastructure → platform → inference), then installs the RAG application layer.
+The `init chatbot` command downloads the inference and Intel® Chatbot Toolkit repositories (dependencies first), creates `env/<name>/config.chatbot.yaml` from the selected pipeline flavour (default: `chatqna`; pick another with `--flavour`), and records the layer in `env/<name>/.solutions.yaml`. The `install chatbot` command first installs whatever it needs that is missing (infrastructure → platform → inference), then installs the RAG application layer.
 
 **See the full guide:** [Getting Started with Intel® Chatbot Toolkit](../getting-started/chatbot-toolkit.md) covers prerequisites, flavour selection, per-layer install and teardown, configuration, and troubleshooting.
 

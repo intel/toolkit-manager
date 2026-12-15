@@ -17,4 +17,4 @@ node_feature_discovery_namespace: "{{ nfd_namespace | default('node-feature-disc
 node_feature_discovery_helm_repo: "{{ nfd_helm_repo | default('https://kubernetes-sigs.github.io/node-feature-discovery/charts') }}"
 node_feature_discovery_helm_repo_name: "{{ nfd_helm_repo_name | default('nfd') }}"
 node_feature_discovery_chart: "{{ nfd_helm_chart | default('nfd/node-feature-discovery') }}"
-node_feature_discovery_version: "{{ nfd_version | default('0.17.1') }}"
+node_feature_discovery_version: "{{ nfd_version | default('0.20.1') }}"

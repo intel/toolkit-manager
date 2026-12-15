@@ -44,7 +44,7 @@ Terms used across this documentation, in alphabetical order.
 
 **Langfuse.** LLM observability (traces, prompts, token usage), deployed whenever LiteLLM is, unless `langfuse_enabled: false`.
 
-**Layer.** A group of components installed as a unit, in dependency order: `infrastructure`, `platform`, `inference`, and the opt-in `erag` and `agent-toolkit`. Installing a layer pulls in the layers it depends on.
+**Layer.** A group of components installed as a unit, in dependency order: `infrastructure`, `platform`, `inference`, and the opt-in `chatbot` and `agent-toolkit`. Installing a layer pulls in the layers it depends on.
 
 **LiteLLM.** An OpenAI-compatible proxy that issues virtual API keys with per-key budgets. Always deployed with `auth_type: litellm_vkey`; optional with `jwt` (`litellm_enabled: true`).
 
@@ -72,7 +72,7 @@ Terms used across this documentation, in alphabetical order.
 
 **Storage backend.** Where persistent data lives: `local-path` (single node), `nfs`, `ceph`, `netapp-trident`, or `custom` (a StorageClass your own CSI driver already provides). Set with `storage_backend`.
 
-**Target.** What an action applies to: a layer such as `platform` or `erag`, or a component such as `istio`. Dependencies resolve automatically unless you pass `--only`.
+**Target.** What an action applies to: a layer such as `platform` or `chatbot`, or a component such as `istio`. Dependencies resolve automatically unless you pass `--only`.
 
 **Virtual key.** A scoped API key issued by LiteLLM, with its own budget and rate limits, used instead of a Keycloak JWT when `auth_type: litellm_vkey`.
 

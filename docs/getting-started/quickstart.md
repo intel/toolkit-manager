@@ -36,7 +36,7 @@ Every deployment lives in a named environment under `env/<name>/`. The name is a
 ./toolkit_manager.sh init inference
 ```
 
-It clones the Intel® Inference Toolkit into `ext/enterprise.ai-inference/` and creates `env/local/` with:
+It clones the Intel® Inference Toolkit into `ext/inference-toolkit/` and creates `env/local/` with:
 - `global_config.yaml` — platform-wide settings
 - `config.inference.yaml` — the inference layer's settings, including the API auth type (`auth_type`)
 - `nodes.yaml` — the machines to install on (leave it as it is for a single node)

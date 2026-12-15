@@ -102,7 +102,7 @@ def test_installer_layers_never_look_up_a_version_file(tmp_path):
                                lookup=lambda _plugin, path: open(path).read())
 
     assert render("platform") == "{}"
-    assert render("erag") == "{'solution_version': '3.1.0'}"
+    assert render("chatbot") == "{'solution_version': '3.1.0'}"
 
 
 def test_classify_run_does_not_crash_on_an_unparseable_target_version():
@@ -205,17 +205,17 @@ def test_supports_upgrade_is_coerced_once_for_gate_and_record():
     env = Environment()
     env.filters.update(CoreFilters().filters(), **MathFilters().filters())
     layers = [{"name": "platform", "supports": {"upgrade": "False"}},
-              {"name": "erag", "supports": {"upgrade": "True"}},
+              {"name": "chatbot", "supports": {"upgrade": "True"}},
               {"name": "inference"}]
     rendered = env.from_string(task["ansible.builtin.set_fact"]["_layer_supports_upgrade"].strip()).render(
         layers=layers)
     supports = yaml.safe_load(rendered.replace("'", '"'))
-    assert supports == {"platform": False, "erag": True, "inference": False}
+    assert supports == {"platform": False, "chatbot": True, "inference": False}
     blocking = [dict(DOWNGRADE, layer=name) for name in supports]
-    assert upgrade_gate(blocking, supports)["refused"] == ["erag/version-change"]
+    assert upgrade_gate(blocking, supports)["refused"] == ["chatbot/version-change"]
 
 
-@pytest.mark.parametrize("planned, refuses", [(["platform", "erag"], True), (["platform"], False)])
+@pytest.mark.parametrize("planned, refuses", [(["platform", "chatbot"], True), (["platform"], False)])
 def test_probe_warning_names_the_refusal_only_with_a_gating_layer_planned(planned, refuses):
     from ansible.plugins.filter.core import FilterModule as CoreFilters
     from ansible.plugins.filter.mathstuff import FilterModule as MathFilters
@@ -228,7 +228,7 @@ def test_probe_warning_names_the_refusal_only_with_a_gating_layer_planned(planne
     msg = env.from_string(task["ansible.builtin.debug"]["msg"]).render(
         kubernetes_kubeconfig="/k", _record_probe={"msg": "timeout"},
         _active_components=[{"name": n, "layer": n} for n in planned],
-        _layer_supports_upgrade={"platform": False, "erag": True})
+        _layer_supports_upgrade={"platform": False, "chatbot": True})
     assert ("still refuses this run" in msg) == refuses
 
 
@@ -253,9 +253,9 @@ def test_layer_release_version(data, expected):
     ("unversioned", "skipped"), ("downgrade", "blocking"), ("conflict", "blocking"),
 ])
 def test_version_change_verdict(run_class, verdict):
-    v = version_change_verdict(run_class, "erag", record(version="3.1.0", target="3.2.0"), "3.0.0", "dev")
+    v = version_change_verdict(run_class, "chatbot", record(version="3.1.0", target="3.2.0"), "3.0.0", "dev")
     assert v["verdict"] == verdict
-    assert v["check"] == "version-change" and v["layer"] == "erag"
+    assert v["check"] == "version-change" and v["layer"] == "chatbot"
     if verdict != "pass":
         assert v["reason"]
     if verdict == "blocking":
@@ -263,17 +263,17 @@ def test_version_change_verdict(run_class, verdict):
 
 
 def test_conflict_on_deleting_names_the_teardown():
-    v = version_change_verdict("conflict", "erag", record(status="deleting"), "3.0.0", "dev")
-    assert v["resolve"] == "./toolkit_manager.sh teardown erag --env dev"
+    v = version_change_verdict("conflict", "chatbot", record(status="deleting"), "3.0.0", "dev")
+    assert v["resolve"] == "./toolkit_manager.sh teardown chatbot --env dev"
 
 
 def test_an_always_gates_verdict_gates_a_plain_install():
     # The runner passes each layer's run class; a resume is otherwise never refused.
-    classes = {"erag": "resume"}
-    blocking = {"layer": "erag", "check": "compatibility", "verdict": "blocking", "reason": "r", "resolve": None}
-    assert upgrade_gate([dict(blocking, always_gates=True)], {"erag": True}, layer_class=classes)["refused"] == [
-        "erag/compatibility"]
-    assert upgrade_gate([blocking], {"erag": True}, layer_class=classes)["refused"] == []
+    classes = {"chatbot": "resume"}
+    blocking = {"layer": "chatbot", "check": "compatibility", "verdict": "blocking", "reason": "r", "resolve": None}
+    assert upgrade_gate([dict(blocking, always_gates=True)], {"chatbot": True}, layer_class=classes)["refused"] == [
+        "chatbot/compatibility"]
+    assert upgrade_gate([blocking], {"chatbot": True}, layer_class=classes)["refused"] == []
 
 
 def _tasks(tasks):
@@ -301,64 +301,64 @@ def test_the_tracked_configuration_is_saved_after_the_record_end():
             < names.index("Save or delete the {{ layer }} tracked configuration"))
 
 
-DOWNGRADE = version_change_verdict("downgrade", "erag", record(version="3.1.0"), "3.0.0")
+DOWNGRADE = version_change_verdict("downgrade", "chatbot", record(version="3.1.0"), "3.0.0")
 PASS = version_change_verdict("reinstall", "platform", record(), "1.1.0")
 
 
 def test_blocking_is_advisory_without_supports_upgrade():
-    gate = upgrade_gate([DOWNGRADE, PASS], {"erag": False})
+    gate = upgrade_gate([DOWNGRADE, PASS], {"chatbot": False})
     assert gate["refused"] == [] and gate["forced"] is False
     assert [c["gating"] for c in gate["checks"]] == [False, False]
 
 
 def test_blocking_refuses_with_supports_upgrade():
-    gate = upgrade_gate([DOWNGRADE, PASS], {"erag": True, "platform": False})
-    assert gate["refused"] == ["erag/version-change"]
+    gate = upgrade_gate([DOWNGRADE, PASS], {"chatbot": True, "platform": False})
+    assert gate["refused"] == ["chatbot/version-change"]
     assert gate["forced"] is False and gate["forcedChecks"] == []
     assert [c["gating"] for c in gate["checks"]] == [True, False]
 
 
 def test_forced_bypass_is_recorded():
-    gate = upgrade_gate([DOWNGRADE], {"erag": True}, forced=True)
+    gate = upgrade_gate([DOWNGRADE], {"chatbot": True}, forced=True)
     assert gate["refused"] == []
-    assert gate["forced"] is True and gate["forcedChecks"] == ["erag/version-change"]
+    assert gate["forced"] is True and gate["forcedChecks"] == ["chatbot/version-change"]
 
 
 def test_force_without_a_gating_verdict_is_not_forced():
-    gate = upgrade_gate([DOWNGRADE, PASS], {"erag": False}, forced=True)
+    gate = upgrade_gate([DOWNGRADE, PASS], {"chatbot": False}, forced=True)
     assert gate["forced"] is False and gate["forcedChecks"] == []
 
 
-LAYER_CHECK = {"layer": "erag", "check": "tag-check", "verdict": "blocking",
+LAYER_CHECK = {"layer": "chatbot", "check": "tag-check", "verdict": "blocking",
                "reason": "tag mismatch", "resolve": "fix the tag", "always_gates": True}
 
 
 def test_layer_check_blocks_a_fresh_install_for_a_gating_layer():
-    gate = upgrade_gate([LAYER_CHECK], {"erag": True}, False, {"erag": "fresh"})
-    assert gate["refused"] == ["erag/tag-check"]
+    gate = upgrade_gate([LAYER_CHECK], {"chatbot": True}, False, {"chatbot": "fresh"})
+    assert gate["refused"] == ["chatbot/tag-check"]
     assert gate["checks"][0]["gating"] is True
 
 
 def test_layer_check_is_advisory_for_a_non_gating_layer():
-    gate = upgrade_gate([LAYER_CHECK], {"erag": False}, False, {"erag": "fresh"})
+    gate = upgrade_gate([LAYER_CHECK], {"chatbot": False}, False, {"chatbot": "fresh"})
     assert gate["refused"] == []
     assert gate["checks"][0]["gating"] is False
 
 
 def test_layer_check_force_bypass_is_recorded():
-    gate = upgrade_gate([LAYER_CHECK], {"erag": True}, True, {"erag": "fresh"})
+    gate = upgrade_gate([LAYER_CHECK], {"chatbot": True}, True, {"chatbot": "fresh"})
     assert gate["refused"] == []
-    assert gate["forcedChecks"] == ["erag/tag-check"]
+    assert gate["forcedChecks"] == ["chatbot/tag-check"]
 
 
 def test_core_check_on_a_plain_install_stays_advisory():
-    core_check = {"layer": "erag", "check": "compatibility", "verdict": "blocking",
+    core_check = {"layer": "chatbot", "check": "compatibility", "verdict": "blocking",
                   "reason": "x", "resolve": "y"}
-    gate = upgrade_gate([core_check], {"erag": True}, False, {"erag": "fresh"})
+    gate = upgrade_gate([core_check], {"chatbot": True}, False, {"chatbot": "fresh"})
     assert gate["refused"] == []
     assert gate["checks"][0]["gating"] is False
     # without layer_class, nothing restricts it to upgrade/downgrade (back-compat)
-    assert upgrade_gate([core_check], {"erag": True})["refused"] == ["erag/compatibility"]
+    assert upgrade_gate([core_check], {"chatbot": True})["refused"] == ["chatbot/compatibility"]
 
 
 @pytest.mark.parametrize("run_class, due", [
@@ -387,26 +387,26 @@ def test_record_dependencies():
     assert record_dependencies(records, None) == {}
 
 
-CORE = [{"layer": "erag", "check": "a", "verdict": "pass"}, {"layer": "platform", "check": "b", "verdict": "pass"}]
+CORE = [{"layer": "chatbot", "check": "a", "verdict": "pass"}, {"layer": "platform", "check": "b", "verdict": "pass"}]
 
 
 def test_mark_always_gates_does_nothing_when_none_were_added():
-    assert mark_always_gates(list(CORE), CORE, "erag", "x.yaml") == CORE
+    assert mark_always_gates(list(CORE), CORE, "chatbot", "x.yaml") == CORE
 
 
 def test_mark_always_gates_marks_only_the_verdicts_the_file_appended():
-    added = {"layer": "erag", "check": "c", "verdict": "blocking"}
-    assert mark_always_gates(CORE + [added], CORE, "erag", "x.yaml") == CORE + [dict(added, always_gates=True)]
+    added = {"layer": "chatbot", "check": "c", "verdict": "blocking"}
+    assert mark_always_gates(CORE + [added], CORE, "chatbot", "x.yaml") == CORE + [dict(added, always_gates=True)]
 
 
 def test_mark_always_gates_overwrites_a_files_own_mark():
-    added = {"layer": "erag", "check": "c", "verdict": "blocking", "always_gates": False}
-    assert mark_always_gates([added], [], "erag", "x.yaml") == [dict(added, always_gates=True)]
+    added = {"layer": "chatbot", "check": "c", "verdict": "blocking", "always_gates": False}
+    assert mark_always_gates([added], [], "chatbot", "x.yaml") == [dict(added, always_gates=True)]
 
 
 def test_a_layer_check_file_verdict_needs_layer_check_and_verdict():
     with pytest.raises(ValueError, match="x.yaml appended a verdict without layer, check and verdict"):
-        mark_always_gates([{"layer": "erag", "check": "c"}], [], "erag", "x.yaml")
+        mark_always_gates([{"layer": "chatbot", "check": "c"}], [], "chatbot", "x.yaml")
 
 
 def test_the_default_deny_patterns_leave_out_common_secret_key_names():
@@ -416,50 +416,50 @@ def test_the_default_deny_patterns_leave_out_common_secret_key_names():
 
 
 def test_a_layer_check_file_may_only_append_verdicts_for_its_own_layer():
-    with pytest.raises(ValueError, match="x.yaml .layer erag. appended verdicts for platform"):
-        mark_always_gates(CORE + [{"layer": "platform", "check": "c", "verdict": "pass"}], CORE, "erag", "x.yaml")
+    with pytest.raises(ValueError, match="x.yaml .layer chatbot. appended verdicts for platform"):
+        mark_always_gates(CORE + [{"layer": "platform", "check": "c", "verdict": "pass"}], CORE, "chatbot", "x.yaml")
     with pytest.raises(ValueError, match="x.yaml changed the verdicts before it"):
-        mark_always_gates(CORE[:1] + [{"layer": "erag", "check": "c", "verdict": "pass"}], CORE, "erag", "x.yaml")
+        mark_always_gates(CORE[:1] + [{"layer": "chatbot", "check": "c", "verdict": "pass"}], CORE, "chatbot", "x.yaml")
 
 
 def test_only_every_class_checks_judge_a_fresh_install():
-    classes = {"infrastructure": "fresh", "platform": "upgrade", "erag": "downgrade", "inference": "reinstall"}
+    classes = {"infrastructure": "fresh", "platform": "upgrade", "chatbot": "downgrade", "inference": "reinstall"}
     every_class = ["version_change"]
     assert check_layers(classes, "version_change", every_class) == list(classes)
-    assert check_layers(classes, "backup", every_class) == ["platform", "erag"]
+    assert check_layers(classes, "backup", every_class) == ["platform", "chatbot"]
     assert check_layers({"platform": "fresh"}, "backup", every_class) == []
 
 
 def test_resume_inherits_the_interrupted_records_forced_checks():
-    raw = {"forcedChecks": ["erag/version-change"]}
-    assert record_forced(raw, ["erag/backup-freshness"], "resume", "erag") == [
-        "erag/backup-freshness", "erag/version-change"]
+    raw = {"forcedChecks": ["chatbot/version-change"]}
+    assert record_forced(raw, ["chatbot/backup-freshness"], "resume", "chatbot") == [
+        "chatbot/backup-freshness", "chatbot/version-change"]
 
 
 def test_resume_of_a_non_forced_record_stays_unforced():
-    assert record_forced({}, [], "resume", "erag") == []
-    assert record_forced({"forcedChecks": []}, [], "resume", "erag") == []
+    assert record_forced({}, [], "resume", "chatbot") == []
+    assert record_forced({"forcedChecks": []}, [], "resume", "chatbot") == []
 
 
 def test_non_resume_ignores_the_old_records_forced():
-    raw = {"forcedChecks": ["erag/version-change"]}
-    assert record_forced(raw, ["erag/backup-freshness"], "upgrade", "erag") == ["erag/backup-freshness"]
-    assert record_forced(raw, [], "fresh", "erag") == []
+    raw = {"forcedChecks": ["chatbot/version-change"]}
+    assert record_forced(raw, ["chatbot/backup-freshness"], "upgrade", "chatbot") == ["chatbot/backup-freshness"]
+    assert record_forced(raw, [], "fresh", "chatbot") == []
 
 
 def test_record_forced_drops_other_layers_checks():
-    raw = {"forcedChecks": ["erag/version-change", "platform/version-change"]}
-    forced = record_forced(raw, ["erag/backup-freshness", "platform/backup-freshness"], "resume", "erag")
-    assert forced == ["erag/backup-freshness", "erag/version-change"]
+    raw = {"forcedChecks": ["chatbot/version-change", "platform/version-change"]}
+    forced = record_forced(raw, ["chatbot/backup-freshness", "platform/backup-freshness"], "resume", "chatbot")
+    assert forced == ["chatbot/backup-freshness", "chatbot/version-change"]
 
 
 def test_claim_layer_dirs():
-    erag = {"layers": [{"name": "erag"}], "components": [{"name": "edp", "layer": "erag"}]}
+    chatbot = {"layers": [{"name": "chatbot"}], "components": [{"name": "edp", "layer": "chatbot"}]}
     inference = {"components": [{"name": "vllm", "layer": "inference"}]}
-    dirs = claim_layer_dirs({}, erag, "ext/erag/deployment")
-    assert dirs == {"erag": "ext/erag/deployment"}
+    dirs = claim_layer_dirs({}, chatbot, "ext/chatbot/deployment")
+    assert dirs == {"chatbot": "ext/chatbot/deployment"}
     dirs = claim_layer_dirs(dirs, inference, "ext/ai-inference")
-    assert dirs == {"erag": "ext/erag/deployment", "inference": "ext/ai-inference"}
+    assert dirs == {"chatbot": "ext/chatbot/deployment", "inference": "ext/ai-inference"}
     # an earlier component-only claim yields to a later declaration, never to a later component
     assert claim_layer_dirs(dirs, {"components": [{"name": "x", "layer": "inference"}]}, "ext/other")["inference"] == "ext/ai-inference"
     assert claim_layer_dirs(dirs, {"layers": [{"name": "inference"}]}, "ext/other")["inference"] == "ext/other"
@@ -488,26 +488,26 @@ def test_installer_commit_computed_once_with_argv():
 
 
 def test_cluster_probe_verdict_is_blocking():
-    v = cluster_probe_verdict("erag", "Forbidden")
-    assert v["check"] == "cluster-probe" and v["layer"] == "erag"
+    v = cluster_probe_verdict("chatbot", "Forbidden")
+    assert v["check"] == "cluster-probe" and v["layer"] == "chatbot"
     assert v["verdict"] == "blocking"
     assert "Forbidden" in v["reason"]
     assert v["resolve"]
 
 
 def test_cluster_probe_refuses_only_a_layer_that_declares_supports_upgrade():
-    probed = [cluster_probe_verdict("erag", "no error text"), cluster_probe_verdict("platform", "no error text")]
-    gate = upgrade_gate(probed, {"erag": True, "platform": False})
-    assert gate["refused"] == ["erag/cluster-probe"]
-    forced_gate = upgrade_gate(probed, {"erag": True, "platform": False}, forced=True)
-    assert forced_gate["refused"] == [] and forced_gate["forcedChecks"] == ["erag/cluster-probe"]
+    probed = [cluster_probe_verdict("chatbot", "no error text"), cluster_probe_verdict("platform", "no error text")]
+    gate = upgrade_gate(probed, {"chatbot": True, "platform": False})
+    assert gate["refused"] == ["chatbot/cluster-probe"]
+    forced_gate = upgrade_gate(probed, {"chatbot": True, "platform": False}, forced=True)
+    assert forced_gate["refused"] == [] and forced_gate["forcedChecks"] == ["chatbot/cluster-probe"]
 
 
 def test_cluster_probe_refuses_although_every_layer_is_classed_fresh():
     # The failed probe classes every layer fresh, a plain install the gate otherwise never refuses.
-    probed = [cluster_probe_verdict("erag", "no error text")]
-    gate = upgrade_gate(probed, {"erag": True}, layer_class={"erag": "fresh"})
-    assert gate["refused"] == ["erag/cluster-probe"]
+    probed = [cluster_probe_verdict("chatbot", "no error text")]
+    gate = upgrade_gate(probed, {"chatbot": True}, layer_class={"chatbot": "fresh"})
+    assert gate["refused"] == ["chatbot/cluster-probe"]
 
 
 def test_cluster_probe_does_not_refuse_with_no_gating_layer_planned():
@@ -652,18 +652,18 @@ def test_deployment_records_read_failure_gives_the_recovery_hint_not_the_raw_err
 ])
 def test_upgrade_path_verdict(recorded, base, verdict):
     v = upgrade_path_verdict({"solution_version": "3.1.0", "upgrade_base_version": base},
-                             "erag", record(version=recorded), "upgrade", "3.1.0", "dev")
+                             "chatbot", record(version=recorded), "upgrade", "3.1.0", "dev")
     assert v["verdict"] == verdict
-    assert v["check"] == "upgrade-path" and v["layer"] == "erag"
+    assert v["check"] == "upgrade-path" and v["layer"] == "chatbot"
     assert v["reason"]
     assert bool(v["resolve"]) is (verdict == "blocking")
 
 
 def test_upgrade_path_names_the_range_it_refuses():
-    v = upgrade_path_verdict({"upgrade_base_version": ">=3.0.0,<3.1.0"}, "erag", record(version="2.3.0"), "upgrade", None, "dev")
+    v = upgrade_path_verdict({"upgrade_base_version": ">=3.0.0,<3.1.0"}, "chatbot", record(version="2.3.0"), "upgrade", None, "dev")
     assert "2.3.0" in v["reason"] and ">=3.0.0,<3.1.0" in v["reason"]
-    assert "erag" in v["resolve"] and "dev" in v["resolve"]
-    v = upgrade_path_verdict({"upgrade_base_version": "3.x"}, "erag", record(version="2.3.0"), "upgrade", None, "dev")
+    assert "chatbot" in v["resolve"] and "dev" in v["resolve"]
+    v = upgrade_path_verdict({"upgrade_base_version": "3.x"}, "chatbot", record(version="2.3.0"), "upgrade", None, "dev")
     assert "'3.x'" in v["reason"] and "not a range" in v["reason"]
 
 
@@ -673,25 +673,25 @@ def test_upgrade_path_skips_a_layer_without_version_yaml():
 
 
 def test_upgrade_path_gates_only_a_supports_upgrade_layer():
-    v = upgrade_path_verdict({"upgrade_base_version": ">=3.0.0,<3.1.0"}, "erag", record(version="2.3.0"), "upgrade", None)
-    assert upgrade_gate([v], {"erag": True})["refused"] == ["erag/upgrade-path"]
-    assert upgrade_gate([v], {"erag": False})["refused"] == []
-    assert upgrade_gate([v], {"erag": True}, forced=True)["forcedChecks"] == ["erag/upgrade-path"]
+    v = upgrade_path_verdict({"upgrade_base_version": ">=3.0.0,<3.1.0"}, "chatbot", record(version="2.3.0"), "upgrade", None)
+    assert upgrade_gate([v], {"chatbot": True})["refused"] == ["chatbot/upgrade-path"]
+    assert upgrade_gate([v], {"chatbot": False})["refused"] == []
+    assert upgrade_gate([v], {"chatbot": True}, forced=True)["forcedChecks"] == ["chatbot/upgrade-path"]
 
 
 def test_upgrade_path_judges_upgrades_downgrades_and_conflicts():
-    classes = {"platform": "reinstall", "inference": "fresh", "erag": "upgrade", "x": "downgrade"}
-    assert check_layers(classes, "upgrade_path", ["version_change"]) == ["erag", "x"]
+    classes = {"platform": "reinstall", "inference": "fresh", "chatbot": "upgrade", "x": "downgrade"}
+    assert check_layers(classes, "upgrade_path", ["version_change"]) == ["chatbot", "x"]
     classes["y"] = "conflict"
-    assert check_layers(classes, "upgrade_path", ["version_change"], ["conflict"]) == ["erag", "x", "y"]
+    assert check_layers(classes, "upgrade_path", ["version_change"], ["conflict"]) == ["chatbot", "x", "y"]
 
 
 def test_upgrade_path_skips_a_downgrade():
     data = {"solution_version": "3.0.0", "upgrade_base_version": ">=3.1.0"}
-    v = upgrade_path_verdict(data, "erag", record(version="3.1.0"), "downgrade", "3.0.0")
+    v = upgrade_path_verdict(data, "chatbot", record(version="3.1.0"), "downgrade", "3.0.0")
     assert v["verdict"] == "skipped" and "3.1.0 -> 3.0.0" in v["reason"]
-    downgrade = version_change_verdict("downgrade", "erag", record(version="3.1.0"), "3.0.0")
-    assert upgrade_gate([downgrade, v], {"erag": True}, forced=True)["forcedChecks"] == ["erag/version-change"]
+    downgrade = version_change_verdict("downgrade", "chatbot", record(version="3.1.0"), "3.0.0")
+    assert upgrade_gate([downgrade, v], {"chatbot": True}, forced=True)["forcedChecks"] == ["chatbot/version-change"]
 
 
 @pytest.mark.parametrize("recorded, release, verdict", [
@@ -702,16 +702,16 @@ def test_upgrade_path_skips_a_downgrade():
 def test_upgrade_path_judges_a_conflict_from_the_recorded_version(recorded, release, verdict):
     halted = record(version=recorded, status="halted", target="3.1.0")
     data = {"solution_version": release, "upgrade_base_version": ">=3.0.0"}
-    assert classify_run(halted, release, "erag") == "conflict"
-    assert upgrade_path_verdict(data, "erag", halted, "conflict", release)["verdict"] == verdict
+    assert classify_run(halted, release, "chatbot") == "conflict"
+    assert upgrade_path_verdict(data, "chatbot", halted, "conflict", release)["verdict"] == verdict
 
 
 @pytest.mark.parametrize("rec, reason", [
-    (record(version=None, status="halted", target="3.1.0"), "erag has no recorded version to upgrade from"),
-    (record(status="deleting"), "a teardown of erag did not finish"),
+    (record(version=None, status="halted", target="3.1.0"), "chatbot has no recorded version to upgrade from"),
+    (record(status="deleting"), "a teardown of chatbot did not finish"),
 ])
 def test_upgrade_path_skips_a_conflict_it_cannot_judge(rec, reason):
-    v = upgrade_path_verdict({"solution_version": "3.2.0", "upgrade_base_version": ">=3.0.0"}, "erag", rec, "conflict", "3.2.0")
+    v = upgrade_path_verdict({"solution_version": "3.2.0", "upgrade_base_version": ">=3.0.0"}, "chatbot", rec, "conflict", "3.2.0")
     assert (v["verdict"], v["reason"]) == ("skipped", reason)
 
 
@@ -719,12 +719,12 @@ def test_upgrade_path_skips_a_conflict_it_cannot_judge(rec, reason):
 def test_upgrade_path_blocks_a_conflict_whose_recorded_version_does_not_parse(status):
     # Preflight does not parse an unfinished record's version; this check refuses it for that layer only.
     unfinished = record(version="3.1.0-SNAPSHOT", status=status, target="3.1.0")
-    assert classify_run(unfinished, "3.2.0", "erag") == "conflict"
+    assert classify_run(unfinished, "3.2.0", "chatbot") == "conflict"
     v = upgrade_path_verdict({"solution_version": "3.2.0", "upgrade_base_version": ">=3.0.0"},
-                             "erag", unfinished, "conflict", "3.2.0")
+                             "chatbot", unfinished, "conflict", "3.2.0")
     assert v["verdict"] == "blocking"
-    assert v["reason"] == "recorded version: layer erag: '3.1.0-SNAPSHOT' is not a version"
-    assert v["resolve"] == ("install erag from a release whose upgrade_base_version covers"
+    assert v["reason"] == "recorded version: layer chatbot: '3.1.0-SNAPSHOT' is not a version"
+    assert v["resolve"] == ("install chatbot from a release whose upgrade_base_version covers"
                              " 3.1.0-SNAPSHOT, then this one (--env <env>)")
 
 
@@ -746,7 +746,7 @@ def test_old_upgrade_reports_are_pruned_like_env_log_dir():
 from layer_checks import backup_freshness_verdict, fresh_backups  # noqa: E402
 
 NOW = "2026-10-28T12:00:00Z"
-LABEL = "erag.example/version"
+LABEL = "chatbot.example/version"
 BYPASS = "toolkit-manager.intel.com/checkout-bypass"
 
 
@@ -787,31 +787,31 @@ def test_fresh_backups_does_not_raise_on_a_recorded_version_that_does_not_parse(
     assert fresh_backups(backups, LABEL, "main", NOW, 6, BYPASS) == []
 
 
-FOUND = {"profile": "/ext/erag/deployment/backup_profile.yaml", "namespace": "velero", "max_age_hours": 6,
+FOUND = {"profile": "/ext/chatbot/deployment/backup_profile.yaml", "namespace": "velero", "max_age_hours": 6,
          "found": True, "enabled": True, "version_label": LABEL, "velero": True,
-         "fresh": [{"name": "backup-erag-1", "completionTimestamp": "2026-10-28T11:00:00Z"}],
+         "fresh": [{"name": "backup-chatbot-1", "completionTimestamp": "2026-10-28T11:00:00Z"}],
          "server": True, "readable": True}
 
 
 def _freshness(without_velero=False, **facts):
-    return backup_freshness_verdict(dict(FOUND, **facts), "erag", "3.0.0", without_velero, "prod")
+    return backup_freshness_verdict(dict(FOUND, **facts), "chatbot", "3.0.0", without_velero, "prod")
 
 
 def test_backup_freshness_passes_on_a_fresh_readable_backup():
     verdict = _freshness()
-    assert verdict["verdict"] == "pass" and "backup-erag-1" in verdict["reason"]
+    assert verdict["verdict"] == "pass" and "backup-chatbot-1" in verdict["reason"]
     assert verdict["check"] == "backup-freshness" and verdict["resolve"] is None
     assert "bypassed" not in verdict
 
 
 @pytest.mark.parametrize("facts, reason", [
-    ({"found": False}, "no backup profile (/ext/erag/deployment/backup_profile.yaml)"),
-    ({"found": False, "profile": ""}, "erag has no backup profile"),
+    ({"found": False}, "no backup profile (/ext/chatbot/deployment/backup_profile.yaml)"),
+    ({"found": False, "profile": ""}, "chatbot has no backup profile"),
     ({"enabled": False}, "not enabled"),
     ({"version_label": ""}, "sets no version_label"),
-    ({"fresh": []}, "no Completed backup of erag 3.0.0 in the last 6 h"),
-    ({"server": False}, "no running Velero server to read backup backup-erag-1"),
-    ({"readable": False}, "backup backup-erag-1 exists but its contents cannot be read"),
+    ({"fresh": []}, "no Completed backup of chatbot 3.0.0 in the last 6 h"),
+    ({"server": False}, "no running Velero server to read backup backup-chatbot-1"),
+    ({"readable": False}, "backup backup-chatbot-1 exists but its contents cannot be read"),
     ({"velero": False}, "Velero is not deployed"),
 ])
 def test_backup_freshness_blocks_without_a_verified_fresh_backup(facts, reason):
@@ -822,7 +822,7 @@ def test_backup_freshness_blocks_without_a_verified_fresh_backup(facts, reason):
 
 def test_backup_freshness_resolve_names_the_backup_command():
     resolve = _freshness(fresh=[])["resolve"]
-    assert resolve == "./run_backup.sh backup erag --env prod"
+    assert resolve == "./run_backup.sh backup chatbot --env prod"
     assert "upgrade_without_velero: true" in _freshness(velero=False)["resolve"]
     assert _freshness(velero=False)["resolve"].startswith(
         "set velero_enabled: true in env/prod/global_config.yaml, run ./toolkit_manager.sh install velero")
@@ -839,52 +839,52 @@ def test_backup_freshness_without_velero_flag_is_ignored_where_velero_is_deploye
     assert _freshness(without_velero=True)["verdict"] == "pass"
 
 
-BYPASSED = {"layer": "erag", "check": "backup-freshness", "verdict": "blocking", "reason": "r",
+BYPASSED = {"layer": "chatbot", "check": "backup-freshness", "verdict": "blocking", "reason": "r",
             "resolve": None, "bypassed": True}
 
 
 def test_upgrade_gate_records_a_bypassed_gating_verdict_as_forced_without_refusing():
-    gate = upgrade_gate([BYPASSED], {"erag": True})
-    assert gate["refused"] == [] and gate["forcedChecks"] == ["erag/backup-freshness"]
+    gate = upgrade_gate([BYPASSED], {"chatbot": True})
+    assert gate["refused"] == [] and gate["forcedChecks"] == ["chatbot/backup-freshness"]
     assert gate["forced"] is True
 
 
 def test_upgrade_gate_still_refuses_the_other_gating_verdicts_next_to_a_bypassed_one():
-    gate = upgrade_gate([BYPASSED, DOWNGRADE], {"erag": True})
-    assert gate["refused"] == ["erag/version-change"]
-    assert gate["forcedChecks"] == ["erag/backup-freshness"]
+    gate = upgrade_gate([BYPASSED, DOWNGRADE], {"chatbot": True})
+    assert gate["refused"] == ["chatbot/version-change"]
+    assert gate["forcedChecks"] == ["chatbot/backup-freshness"]
 
 
 def test_upgrade_gate_bypassed_verdict_of_an_advisory_layer_is_not_forced():
-    gate = upgrade_gate([BYPASSED], {"erag": False})
+    gate = upgrade_gate([BYPASSED], {"chatbot": False})
     assert gate["refused"] == [] and gate["forcedChecks"] == []
 
 
 def test_upgrade_gate_force_lists_bypassed_and_forced_checks_once():
-    gate = upgrade_gate([BYPASSED, DOWNGRADE], {"erag": True}, forced=True)
-    assert gate["refused"] == [] and gate["forcedChecks"] == ["erag/backup-freshness", "erag/version-change"]
+    gate = upgrade_gate([BYPASSED, DOWNGRADE], {"chatbot": True}, forced=True)
+    assert gate["refused"] == [] and gate["forcedChecks"] == ["chatbot/backup-freshness", "chatbot/version-change"]
 
 
 def test_backup_freshness_judges_only_upgrade_and_downgrade_runs():
-    classes = {"erag": "upgrade", "inference": "reinstall", "platform": "downgrade", "x": "fresh"}
-    assert check_layers(classes, "backup_freshness", ["version_change"]) == ["erag", "platform"]
+    classes = {"chatbot": "upgrade", "inference": "reinstall", "platform": "downgrade", "x": "fresh"}
+    assert check_layers(classes, "backup_freshness", ["version_change"]) == ["chatbot", "platform"]
 
 
 def test_upgrade_gate_labels_how_each_verdict_is_printed():
-    gate = upgrade_gate([BYPASSED, DOWNGRADE, PASS], {"erag": True})
+    gate = upgrade_gate([BYPASSED, DOWNGRADE, PASS], {"chatbot": True})
     assert [c["label"] for c in gate["checks"]] == ["gating, bypassed", "gating", ""]
-    assert upgrade_gate([DOWNGRADE], {"erag": False})["checks"][0]["label"] == "advisory"
+    assert upgrade_gate([DOWNGRADE], {"chatbot": False})["checks"][0]["label"] == "advisory"
 # Compatibility
 
-ERAG_REQUIRES = {"erag": {"platform": ">=1.1.0,<1.2.0", "inference": ">=1.1.0,<1.2.0",
-                          "installer": ">=1.1.0,<2.0.0"}}
+CHATBOT_REQUIRES = {"chatbot": {"platform": ">=1.1.0,<1.2.0", "inference": ">=1.1.0,<1.2.0",
+                                 "installer": ">=1.1.0,<2.0.0"}}
 INSTALLED = {"infrastructure": record(version="1.1.0"), "platform": record(version="1.1.0"),
-             "inference": record(version="1.1.0"), "erag": record(version="3.0.0")}
+             "inference": record(version="1.1.0"), "chatbot": record(version="3.0.0")}
 
 
-def compat(classes, records=INSTALLED, requires=ERAG_REQUIRES, release=None, installer="1.1.0",
-           layer="erag", depends_on=("inference", "platform"), layer_order=()):
-    release = release if release is not None else {name: "3.1.0" if name == "erag" else "1.1.0" for name in classes}
+def compat(classes, records=INSTALLED, requires=CHATBOT_REQUIRES, release=None, installer="1.1.0",
+           layer="chatbot", depends_on=("inference", "platform"), layer_order=()):
+    release = release if release is not None else {name: "3.1.0" if name == "chatbot" else "1.1.0" for name in classes}
     versions = versions_after_run(records, release, installer)
     return compatibility_verdict(layer, classes, requires, records, versions, list(depends_on), "dev",
                                  layer_order=layer_order)
@@ -892,12 +892,12 @@ def compat(classes, records=INSTALLED, requires=ERAG_REQUIRES, release=None, ins
 
 def test_versions_after_run():
     versions = versions_after_run({"platform": record(version="1.1.0"), "inference": {}},
-                                  {"platform": "1.2.0", "erag": None}, "1.1.0")
-    assert versions == {"platform": "1.2.0", "inference": None, "erag": None, "installer": "1.1.0"}
+                                  {"platform": "1.2.0", "chatbot": None}, "1.1.0")
+    assert versions == {"platform": "1.2.0", "inference": None, "chatbot": None, "installer": "1.1.0"}
 
 
 def test_compatibility_pass():
-    v = compat({"erag": "upgrade"})
+    v = compat({"chatbot": "upgrade"})
     assert (v["check"], v["verdict"], v["reason"], v["resolve"]) == ("compatibility", "pass", "requires met", None)
     assert compat({"platform": "reinstall"}, layer="platform", depends_on=["infrastructure"])["reason"] == \
         "nothing required"
@@ -908,15 +908,15 @@ def test_compatibility_pass():
     ("inference", "1.0.0", "blocking"), ("inference", "2.0.0", "advisory"),
 ])
 def test_compatibility_lower_bound_blocks_upper_bound_advises(dep, version, verdict):
-    v = compat({"erag": "upgrade"}, records=dict(INSTALLED, **{dep: record(version=version)}))
+    v = compat({"chatbot": "upgrade"}, records=dict(INSTALLED, **{dep: record(version=version)}))
     assert v["verdict"] == verdict
-    assert v["reason"] == "erag 3.1.0 requires %s >=1.1.0,<1.2.0, %s is %s" % (dep, dep, version)
+    assert v["reason"] == "chatbot 3.1.0 requires %s >=1.1.0,<1.2.0, %s is %s" % (dep, dep, version)
     assert v["resolve"] == "./toolkit_manager.sh install %s --env dev from a release within >=1.1.0,<1.2.0" % dep
 
 
 @pytest.mark.parametrize("installer, verdict", [("1.0.0", "blocking"), ("2.0.0", "advisory"), ("1.9.3", "pass")])
 def test_compatibility_installer_range(installer, verdict):
-    v = compat({"erag": "upgrade"}, installer=installer)
+    v = compat({"chatbot": "upgrade"}, installer=installer)
     assert v["verdict"] == verdict
     if verdict != "pass":
         assert v["resolve"] == "use an installer release within >=1.1.0,<2.0.0"
@@ -929,29 +929,29 @@ def test_compatibility_bare_version_and_other_operators():
                                    (">1.1.0", "1.1.0", "blocking"), (">1.1.0", "1.0.0", "blocking"),
                                    (">=1.1.0,<2.0.0", "1.2.0rc1", "pass"), (">=1.1.0", "1.1.0rc1", "blocking"),
                                    (">=1.1.0,<1.2.0", "1.2.0rc1", "advisory"), ("<=1.1.0", "1.1.1rc1", "advisory")]:
-        v = compat({"erag": "upgrade"}, records=dict(INSTALLED, platform=record(version=version)),
-                   requires={"erag": {"platform": expr}})
+        v = compat({"chatbot": "upgrade"}, records=dict(INSTALLED, platform=record(version=version)),
+                   requires={"chatbot": {"platform": expr}})
         assert v["verdict"] == verdict, (expr, version)
 
 
 def test_compatibility_missing_dependency_versions_block():
     no_inference = {k: v for k, v in INSTALLED.items() if k != "inference"}
-    v = compat({"erag": "upgrade"}, records=no_inference)
+    v = compat({"chatbot": "upgrade"}, records=no_inference)
     assert v["verdict"] == "blocking"
     assert v["reason"] == "inference has no version (no deployment record)"
     assert v["resolve"] == "./toolkit_manager.sh install inference --env dev"
-    v = compat({"erag": "upgrade"}, records=dict(INSTALLED, inference={"layer": "inference", "version": None}))
+    v = compat({"chatbot": "upgrade"}, records=dict(INSTALLED, inference={"layer": "inference", "version": None}))
     assert v["reason"] == "inference has no version (its record has no version)"
     # planned in the same run, without a version.yaml
-    v = compat({"inference": "unversioned", "erag": "upgrade"}, release={"inference": None, "erag": "3.1.0"})
+    v = compat({"inference": "unversioned", "chatbot": "upgrade"}, release={"inference": None, "chatbot": "3.1.0"})
     assert v["reason"] == "inference has no version (it declares no version.yaml)"
     # a depends_on layer the requires do not name still needs a version
-    v = compat({"erag": "upgrade"}, records=no_inference, requires={"erag": {"platform": ">=1.1.0"}})
+    v = compat({"chatbot": "upgrade"}, records=no_inference, requires={"chatbot": {"platform": ">=1.1.0"}})
     assert v["verdict"] == "blocking" and v["reason"].startswith("inference has no version")
 
 
 def test_compatibility_judges_a_planned_dependency_at_its_release():
-    v = compat({"platform": "upgrade", "erag": "upgrade"}, release={"platform": "1.2.0", "erag": "3.1.0"})
+    v = compat({"platform": "upgrade", "chatbot": "upgrade"}, release={"platform": "1.2.0", "chatbot": "3.1.0"})
     assert v["verdict"] == "advisory" and "platform is 1.2.0" in v["reason"]
 
 
@@ -959,14 +959,14 @@ def test_compatibility_reverse_direction_is_advisory():
     v = compat({"platform": "upgrade"}, release={"platform": "1.2.0"}, layer="platform",
                depends_on=["infrastructure"])
     assert v["verdict"] == "advisory"
-    assert v["reason"] == ("erag (installed 3.0.0; range from its checkout) requires platform >=1.1.0,<1.2.0,"
+    assert v["reason"] == ("chatbot (installed 3.0.0; range from its checkout) requires platform >=1.1.0,<1.2.0,"
                            " platform is now 1.2.0")
-    assert v["resolve"] == ("install platform within >=1.1.0,<1.2.0, or upgrade erag first:"
-                            " ./toolkit_manager.sh init erag --upgrade --env dev")
+    assert v["resolve"] == ("install platform within >=1.1.0,<1.2.0, or upgrade chatbot first:"
+                            " ./toolkit_manager.sh init chatbot --upgrade --env dev")
     # a planned dependant judges itself; an uninstalled one does not count; a reinstall changes nothing
-    assert compat({"platform": "upgrade", "erag": "upgrade"}, release={"platform": "1.2.0", "erag": "3.1.0"},
+    assert compat({"platform": "upgrade", "chatbot": "upgrade"}, release={"platform": "1.2.0", "chatbot": "3.1.0"},
                   layer="platform", depends_on=["infrastructure"])["verdict"] == "pass"
-    assert compat({"platform": "upgrade"}, records={k: v for k, v in INSTALLED.items() if k != "erag"},
+    assert compat({"platform": "upgrade"}, records={k: v for k, v in INSTALLED.items() if k != "chatbot"},
                   release={"platform": "1.2.0"}, layer="platform", depends_on=["infrastructure"])["verdict"] == "pass"
     assert compat({"platform": "reinstall"}, records=dict(INSTALLED, platform=record(version="1.2.0")),
                   release={"platform": "1.2.0"}, layer="platform", depends_on=["infrastructure"])["verdict"] == "pass"
@@ -976,55 +976,55 @@ def test_compatibility_resolve_orders_bottom_up_on_mixed_input():
     # requires names inference before infrastructure; bottom-up still puts infrastructure first
     order = ["infrastructure", "platform", "inference"]
     no_versions = {k: v for k, v in INSTALLED.items() if k not in ("inference", "infrastructure")}
-    v = compat({"erag": "upgrade"}, records=no_versions,
-               requires={"erag": {"inference": ">=1.1.0", "infrastructure": ">=1.1.0"}},
+    v = compat({"chatbot": "upgrade"}, records=no_versions,
+               requires={"chatbot": {"inference": ">=1.1.0", "infrastructure": ">=1.1.0"}},
                depends_on=(), layer_order=order)
     assert v["resolve"] == ("1. ./toolkit_manager.sh install infrastructure --env dev"
                             " 2. ./toolkit_manager.sh install inference --env dev")
     # without a layer_order nothing is reordered: requires's own key order comes through
-    assert compat({"erag": "upgrade"}, records=no_versions,
-                  requires={"erag": {"inference": ">=1.1.0", "infrastructure": ">=1.1.0"}},
+    assert compat({"chatbot": "upgrade"}, records=no_versions,
+                  requires={"chatbot": {"inference": ">=1.1.0", "infrastructure": ">=1.1.0"}},
                   depends_on=())["resolve"] == ("1. ./toolkit_manager.sh install inference --env dev"
                                                 " 2. ./toolkit_manager.sh install infrastructure --env dev")
 
 
 def test_compatibility_resolve_forward_and_reverse_combined_order():
-    requires = {"platform": {"infrastructure": ">=1.1.0"}, **ERAG_REQUIRES}
+    requires = {"platform": {"infrastructure": ">=1.1.0"}, **CHATBOT_REQUIRES}
     kwargs = dict(records=dict(INSTALLED, infrastructure=record(version="1.0.0")), requires=requires,
                  release={"platform": "1.2.0"}, layer="platform", depends_on=["infrastructure"])
     forward_fix = "./toolkit_manager.sh install infrastructure --env dev from a release within >=1.1.0"
-    reverse_fix = ("install platform within >=1.1.0,<1.2.0, or upgrade erag first:"
-                   " ./toolkit_manager.sh init erag --upgrade --env dev")
+    reverse_fix = ("install platform within >=1.1.0,<1.2.0, or upgrade chatbot first:"
+                   " ./toolkit_manager.sh init chatbot --upgrade --env dev")
 
-    v = compat({"platform": "upgrade"}, layer_order=["infrastructure", "platform", "inference", "erag"], **kwargs)
+    v = compat({"platform": "upgrade"}, layer_order=["infrastructure", "platform", "inference", "chatbot"], **kwargs)
     assert v["resolve"] == "1. %s 2. %s" % (forward_fix, reverse_fix)
 
     # a layer_order that ranks the reverse finding's layer first reorders the fixes to match
-    v2 = compat({"platform": "upgrade"}, layer_order=["erag", "infrastructure", "platform", "inference"], **kwargs)
+    v2 = compat({"platform": "upgrade"}, layer_order=["chatbot", "infrastructure", "platform", "inference"], **kwargs)
     assert v2["resolve"] == "1. %s 2. %s" % (reverse_fix, forward_fix)
 
-    # a layer_order that omits erag still sorts it after every named layer, not before
+    # a layer_order that omits chatbot still sorts it after every named layer, not before
     v3 = compat({"platform": "upgrade"}, layer_order=["infrastructure", "platform", "inference"], **kwargs)
     assert v3["resolve"] == v["resolve"]
 
 
 def test_compatibility_dependants_filter():
-    found = compatibility_dependants("platform", {"erag": {"platform": ">=1.1.0,<1.2.0"}},
-                                     {"erag": record(version="3.0.0")}, "1.2.0", "dev")
+    found = compatibility_dependants("platform", {"chatbot": {"platform": ">=1.1.0,<1.2.0"}},
+                                     {"chatbot": record(version="3.0.0")}, "1.2.0", "dev")
     assert found == [{
-        "dependant": "erag",
-        "reason": "erag (installed 3.0.0; range from its checkout) requires platform >=1.1.0,<1.2.0,"
+        "dependant": "chatbot",
+        "reason": "chatbot (installed 3.0.0; range from its checkout) requires platform >=1.1.0,<1.2.0,"
                  " platform is now 1.2.0",
-        "resolve": "install platform within >=1.1.0,<1.2.0, or upgrade erag first:"
-                  " ./toolkit_manager.sh init erag --upgrade --env dev",
+        "resolve": "install platform within >=1.1.0,<1.2.0, or upgrade chatbot first:"
+                  " ./toolkit_manager.sh init chatbot --upgrade --env dev",
     }]
     # within range: nothing found
-    assert compatibility_dependants("platform", {"erag": {"platform": ">=1.1.0,<1.2.0"}},
-                                    {"erag": record(version="3.0.0")}, "1.1.5", "dev") == []
+    assert compatibility_dependants("platform", {"chatbot": {"platform": ">=1.1.0,<1.2.0"}},
+                                    {"chatbot": record(version="3.0.0")}, "1.1.5", "dev") == []
     # not installed: skipped
-    assert compatibility_dependants("platform", {"erag": {"platform": ">=1.1.0,<1.2.0"}}, {}, "1.2.0", "dev") == []
+    assert compatibility_dependants("platform", {"chatbot": {"platform": ">=1.1.0,<1.2.0"}}, {}, "1.2.0", "dev") == []
     # no requires on this layer at all: skipped
-    assert compatibility_dependants("platform", {"erag": {}}, {"erag": record(version="3.0.0")},
+    assert compatibility_dependants("platform", {"chatbot": {}}, {"chatbot": record(version="3.0.0")},
                                     "1.2.0", "dev") == []
     # layer_class names a dependant to exclude it: a layer this run judges itself
     assert compatibility_dependants("platform", {"platform": {"platform": ">=1.3.0"}},
@@ -1033,63 +1033,63 @@ def test_compatibility_dependants_filter():
 
 
 def test_compatibility_names_the_layer_of_a_bad_range():
-    with pytest.raises(ValueError, match="layer erag: requires.platform"):
-        compat({"erag": "upgrade"}, requires={"erag": {"platform": ">=one"}})
-    with pytest.raises(ValueError, match="layer erag: requires is not a mapping"):
-        compat({"erag": "upgrade"}, requires={"erag": ["platform"]})
+    with pytest.raises(ValueError, match="layer chatbot: requires.platform"):
+        compat({"chatbot": "upgrade"}, requires={"chatbot": {"platform": ">=one"}})
+    with pytest.raises(ValueError, match="layer chatbot: requires is not a mapping"):
+        compat({"chatbot": "upgrade"}, requires={"chatbot": ["platform"]})
     # unquoted, YAML reads 1.10 as the float 1.1: refused rather than read as >=1.1
-    with pytest.raises(ValueError, match="layer erag: requires.platform 1.1 is not a range"):
-        compat({"erag": "upgrade"}, requires={"erag": {"platform": 1.10}})
-    with pytest.raises(ValueError, match="layer erag: requires.platform '===1.1.0' is not a range"):
-        compat({"erag": "upgrade"}, requires={"erag": {"platform": "===1.1.0"}})
+    with pytest.raises(ValueError, match="layer chatbot: requires.platform 1.1 is not a range"):
+        compat({"chatbot": "upgrade"}, requires={"chatbot": {"platform": 1.10}})
+    with pytest.raises(ValueError, match="layer chatbot: requires.platform '===1.1.0' is not a range"):
+        compat({"chatbot": "upgrade"}, requires={"chatbot": {"platform": "===1.1.0"}})
     # SpecifierSet("") matches every version
     for blank in ("", "  "):
-        with pytest.raises(ValueError, match="layer erag: requires.platform '%s' is not a range" % blank):
-            compat({"erag": "upgrade"}, requires={"erag": {"platform": blank}})
+        with pytest.raises(ValueError, match="layer chatbot: requires.platform '%s' is not a range" % blank):
+            compat({"chatbot": "upgrade"}, requires={"chatbot": {"platform": blank}})
 
 
 def test_compatibility_names_an_installed_dependant_whose_requires_is_not_a_mapping():
-    with pytest.raises(ValueError, match="layer erag: requires is not a mapping"):
-        compatibility_dependants("platform", {"erag": ["platform"]}, {"erag": record(version="3.0.0")}, "1.2.0", "dev")
+    with pytest.raises(ValueError, match="layer chatbot: requires is not a mapping"):
+        compatibility_dependants("platform", {"chatbot": ["platform"]}, {"chatbot": record(version="3.0.0")}, "1.2.0", "dev")
 
 
 def test_compatibility_names_an_unversioned_release_as_such():
-    v = compatibility_verdict("erag", {"erag": "fresh"}, {"erag": {"platform": ">=2.0.0"}},
+    v = compatibility_verdict("chatbot", {"chatbot": "fresh"}, {"chatbot": {"platform": ">=2.0.0"}},
                               {"platform": record(version="1.1.0")}, {"platform": "1.1.0"}, [], "dev")
-    assert v["reason"].startswith("erag (unversioned) requires platform >=2.0.0")
+    assert v["reason"].startswith("chatbot (unversioned) requires platform >=2.0.0")
 
 
 def test_compatibility_accepts_a_pre_release_dependant_range():
-    assert compatibility_dependants("platform", {"erag": {"platform": ">=1.1.0,<2.0.0"}},
-                                    {"erag": record(version="3.0.0")}, "1.2.0rc1", "dev") == []
+    assert compatibility_dependants("platform", {"chatbot": {"platform": ">=1.1.0,<2.0.0"}},
+                                    {"chatbot": record(version="3.0.0")}, "1.2.0rc1", "dev") == []
 
 
-BELOW = compat({"erag": "upgrade"}, records=dict(INSTALLED, platform=record(version="1.0.0")))
+BELOW = compat({"chatbot": "upgrade"}, records=dict(INSTALLED, platform=record(version="1.0.0")))
 
 
 @pytest.mark.parametrize("run_class, gating", [
     ("fresh", False), ("reinstall", False), ("resume", False), ("upgrade", True), ("downgrade", True),
 ])
 def test_gate_never_refuses_a_plain_install(run_class, gating):
-    gate = upgrade_gate([BELOW], {"erag": True}, False, {"erag": run_class})
+    gate = upgrade_gate([BELOW], {"chatbot": True}, False, {"chatbot": run_class})
     assert gate["checks"][0]["gating"] is gating
-    assert gate["refused"] == (["erag/compatibility"] if gating else [])
-    forced = upgrade_gate([BELOW], {"erag": True}, True, {"erag": run_class})
-    assert forced["forcedChecks"] == (["erag/compatibility"] if gating else [])
+    assert gate["refused"] == (["chatbot/compatibility"] if gating else [])
+    forced = upgrade_gate([BELOW], {"chatbot": True}, True, {"chatbot": run_class})
+    assert forced["forcedChecks"] == (["chatbot/compatibility"] if gating else [])
 
 
 def test_gate_keeps_refusing_other_checks():
     for run_class in ("downgrade", "conflict"):
-        verdict = version_change_verdict(run_class, "erag", record(version="3.1.0", target="3.2.0"), "3.0.0")
-        assert upgrade_gate([verdict], {"erag": True}, False, {"erag": run_class})["refused"] == \
-            ["erag/version-change"]
+        verdict = version_change_verdict(run_class, "chatbot", record(version="3.1.0", target="3.2.0"), "3.0.0")
+        assert upgrade_gate([verdict], {"chatbot": True}, False, {"chatbot": run_class})["refused"] == \
+            ["chatbot/version-change"]
     # without supports.upgrade nothing refuses, and without classes the gate is as before
-    assert upgrade_gate([BELOW], {"erag": False}, False, {"erag": "upgrade"})["refused"] == []
-    assert upgrade_gate([BELOW], {"erag": True})["refused"] == ["erag/compatibility"]
+    assert upgrade_gate([BELOW], {"chatbot": False}, False, {"chatbot": "upgrade"})["refused"] == []
+    assert upgrade_gate([BELOW], {"chatbot": True})["refused"] == ["chatbot/compatibility"]
 
 
 def test_compatibility_judges_every_class():
-    classes = {"infrastructure": "fresh", "platform": "reinstall", "erag": "resume"}
+    classes = {"infrastructure": "fresh", "platform": "reinstall", "chatbot": "resume"}
     assert check_layers(classes, "compatibility", ["version_change", "compatibility"]) == list(classes)
 
 
@@ -1098,17 +1098,17 @@ def test_compatibility_judges_every_class():
 DENY = yaml.safe_load(open(os.path.join(
     os.path.dirname(__file__), "..", "..", "..", "roles", "layer_checks", "defaults", "main.yaml")))["config_tracking_deny"]
 TRACKING = """
-files: [config.erag.yaml, models-rag.yaml]
+files: [config.chatbot.yaml, models-rag.yaml]
 rules:
   - id: EMBEDDING_MODEL_CHANGED
-    key: config.erag.yaml:inference_models[role=embedding].name
+    key: config.chatbot.yaml:inference_models[role=embedding].name
     message: "Embedding model changed from '{old}' to '{new}'"
     sets: {embedding_migration_required: "true", embedding_migration_old_model: "{old}"}
   - id: VECTOR_DIMS_CHANGED
     key: vector_dims
     verdict: blocking
 """
-ERAG_CONFIG = {
+CHATBOT_CONFIG = {
     "vector_dims": 768, "replicas": 1, "admin_password": "x",
     "inference_models": [{"role": "embedding", "name": "bge-base"}, {"role": "llm", "name": "llama"}],
 }
@@ -1121,16 +1121,16 @@ def layer(tmp_path):
     layer_dir.mkdir()
     env_dir.mkdir()
     (layer_dir / "config_tracking.yaml").write_text(TRACKING)
-    (env_dir / "config.erag.yaml").write_text(yaml.safe_dump(ERAG_CONFIG))
+    (env_dir / "config.chatbot.yaml").write_text(yaml.safe_dump(CHATBOT_CONFIG))
     return str(layer_dir), str(env_dir)
 
 
 def saved(config):
-    return yaml.safe_dump({"layer": "erag", "files": {"config.erag.yaml": config_tracking_strip(config, DENY)}})
+    return yaml.safe_dump({"layer": "chatbot", "files": {"config.chatbot.yaml": config_tracking_strip(config, DENY)}})
 
 
 def changed(**values):
-    return dict(ERAG_CONFIG, **values)
+    return dict(CHATBOT_CONFIG, **values)
 
 
 def test_strip_drops_denied_keys_at_any_depth():
@@ -1147,8 +1147,8 @@ def test_capture_without_tracking_file_is_none(tmp_path):
 def test_capture_skips_missing_files_and_secrets(layer):
     layer_dir, env_dir = layer
     captured = config_tracking_capture(layer_dir, env_dir, DENY)
-    assert list(captured) == ["config.erag.yaml"]
-    assert "admin_password" not in captured["config.erag.yaml"]
+    assert list(captured) == ["config.chatbot.yaml"]
+    assert "admin_password" not in captured["config.chatbot.yaml"]
 
 
 def test_capture_of_an_empty_file(layer):
@@ -1158,49 +1158,49 @@ def test_capture_of_an_empty_file(layer):
 
 
 def test_no_saved_state_is_baseline(layer):
-    result = config_tracking_verdict(*layer, None, DENY, "erag")
+    result = config_tracking_verdict(*layer, None, DENY, "chatbot")
     assert result["check"]["verdict"] == "baseline" and result["facts"] == {}
 
 
 def test_layer_without_tracking_file_is_skipped(tmp_path):
-    result = config_tracking_verdict(str(tmp_path), str(tmp_path), None, DENY, "erag")
-    assert result["check"] == {"layer": "erag", "check": "config-tracking", "verdict": "skipped",
+    result = config_tracking_verdict(str(tmp_path), str(tmp_path), None, DENY, "chatbot")
+    assert result["check"] == {"layer": "chatbot", "check": "config-tracking", "verdict": "skipped",
                                "reason": "no config_tracking.yaml", "resolve": None}
-    assert config_tracking_verdict(None, str(tmp_path), None, DENY, "erag")["check"]["verdict"] == "skipped"
+    assert config_tracking_verdict(None, str(tmp_path), None, DENY, "chatbot")["check"]["verdict"] == "skipped"
 
 
 def test_layer_supporting_upgrade_without_tracking_file_is_blocking(tmp_path):
-    check = config_tracking_verdict(str(tmp_path), str(tmp_path), None, DENY, "erag", "local", True)["check"]
+    check = config_tracking_verdict(str(tmp_path), str(tmp_path), None, DENY, "chatbot", "local", True)["check"]
     assert check["verdict"] == "blocking"
-    assert check["reason"] == "erag declares supports.upgrade but ships no config_tracking.yaml"
-    assert check["resolve"] == "add config_tracking.yaml beside erag's components.yaml, or rerun with --force"
-    assert upgrade_gate([check], {"erag": True})["refused"] == ["erag/config-tracking"]
+    assert check["reason"] == "chatbot declares supports.upgrade but ships no config_tracking.yaml"
+    assert check["resolve"] == "add config_tracking.yaml beside chatbot's components.yaml, or rerun with --force"
+    assert upgrade_gate([check], {"chatbot": True})["refused"] == ["chatbot/config-tracking"]
 
 
 def test_non_gating_layer_without_tracking_file_stays_skipped(tmp_path):
-    check = config_tracking_verdict(str(tmp_path), str(tmp_path), None, DENY, "erag", "local", False)["check"]
+    check = config_tracking_verdict(str(tmp_path), str(tmp_path), None, DENY, "chatbot", "local", False)["check"]
     assert check["verdict"] == "skipped"
 
 
 def test_unchanged_passes(layer):
-    check = config_tracking_verdict(*layer, saved(ERAG_CONFIG), DENY, "erag")["check"]
+    check = config_tracking_verdict(*layer, saved(CHATBOT_CONFIG), DENY, "chatbot")["check"]
     assert (check["verdict"], check["reason"]) == ("pass", "no tracked change")
 
 
 def test_change_without_rule_passes_and_is_named(layer):
-    check = config_tracking_verdict(*layer, saved(changed(replicas=3)), DENY, "erag")["check"]
+    check = config_tracking_verdict(*layer, saved(changed(replicas=3)), DENY, "chatbot")["check"]
     assert check["verdict"] == "pass"
-    assert check["reason"] == "changed, no rule: config.erag.yaml:replicas"
+    assert check["reason"] == "changed, no rule: config.chatbot.yaml:replicas"
 
 
 def test_secret_change_is_not_seen(layer):
-    check = config_tracking_verdict(*layer, saved(changed(admin_password="y")), DENY, "erag")["check"]
+    check = config_tracking_verdict(*layer, saved(changed(admin_password="y")), DENY, "chatbot")["check"]
     assert check["reason"] == "no tracked change"
 
 
 def test_advisory_rule_with_list_selection_sets_facts(layer):
     old = changed(inference_models=[{"role": "embedding", "name": "e5"}, {"role": "llm", "name": "llama"}])
-    result = config_tracking_verdict(*layer, saved(old), DENY, "erag")
+    result = config_tracking_verdict(*layer, saved(old), DENY, "chatbot")
     assert result["check"]["verdict"] == "advisory"
     assert result["check"]["reason"] == "EMBEDDING_MODEL_CHANGED: Embedding model changed from 'e5' to 'bge-base'"
     assert result["check"]["resolve"] is None
@@ -1209,16 +1209,16 @@ def test_advisory_rule_with_list_selection_sets_facts(layer):
 
 def test_blocking_wins_and_names_the_value_to_set_back(layer):
     old = changed(vector_dims=384, inference_models=[{"role": "embedding", "name": "e5"}])
-    check = config_tracking_verdict(*layer, saved(old), DENY, "erag", "prod")["check"]
+    check = config_tracking_verdict(*layer, saved(old), DENY, "chatbot", "prod")["check"]
     assert check["verdict"] == "blocking"
     assert "VECTOR_DIMS_CHANGED: vector_dims '384' -> '768'" in check["reason"]
     assert check["resolve"] == "in env/prod set back vector_dims to '384'"
 
 
 def test_blocking_refuses_only_a_layer_that_supports_upgrade(layer):
-    check = config_tracking_verdict(*layer, saved(changed(vector_dims=384)), DENY, "erag")["check"]
-    assert upgrade_gate([check], {"erag": False})["refused"] == []
-    assert upgrade_gate([check], {"erag": True})["refused"] == ["erag/config-tracking"]
+    check = config_tracking_verdict(*layer, saved(changed(vector_dims=384)), DENY, "chatbot")["check"]
+    assert upgrade_gate([check], {"chatbot": False})["refused"] == []
+    assert upgrade_gate([check], {"chatbot": True})["refused"] == ["chatbot/config-tracking"]
 
 
 @pytest.mark.parametrize("when, old, new, fires", [
@@ -1247,7 +1247,7 @@ def test_saved_but_empty_state_is_compared_not_baseline():
 
 
 @pytest.mark.parametrize("tracking", [
-    "files: config.erag.yaml",
+    "files: config.chatbot.yaml",
     "files: []\nrules: [{key: k}]",
     "files: []\nrules: [{id: R}]",
     "files: []\nrules: [{id: R, key: a}, {id: R, key: b}]",
@@ -1264,20 +1264,20 @@ def test_saved_but_empty_state_is_compared_not_baseline():
     "files: []\nrules: [{id: R, key: .a}]",
     "files: []\nrules: [{id: R, key: 'f.yaml:'}]",
     "files: []\nrules: [{id: R, key: 'endpoints[url=http://x].name'}]",
-    "files: []\nrules: [{id: R, key: 'config.erag.yaml:llm.max_tokens'}]",
+    "files: []\nrules: [{id: R, key: 'config.chatbot.yaml:llm.max_tokens'}]",
     "files: []\nrules: [{id: R, key: 'db.Primary_Key'}]",
     "files: []\nrules: [{id: R, key: 'users[token=x].name'}]",
 ])
 def test_malformed_tracking_file_is_refused(tmp_path, tracking):
     (tmp_path / "config_tracking.yaml").write_text(tracking)
     with pytest.raises(ValueError, match="config_tracking.yaml"):
-        config_tracking_verdict(str(tmp_path), str(tmp_path), None, DENY, "erag")
+        config_tracking_verdict(str(tmp_path), str(tmp_path), None, DENY, "chatbot")
 
 
 def test_a_rule_may_select_a_list_entry_by_a_value_the_deny_list_matches(tmp_path):
     (tmp_path / "config_tracking.yaml").write_text(
         "files: []\nrules: [{id: R, key: 'models[name=token].dims'}, {id: S, key: 'models[name=api_key.v2].dims'}]")
-    assert config_tracking_verdict(str(tmp_path), str(tmp_path), None, DENY, "erag")["check"]["verdict"] == "baseline"
+    assert config_tracking_verdict(str(tmp_path), str(tmp_path), None, DENY, "chatbot")["check"]["verdict"] == "baseline"
 
 
 def test_message_values_are_not_substituted_again():
@@ -1287,9 +1287,9 @@ def test_message_values_are_not_substituted_again():
 
 
 def test_two_layers_setting_one_fact_are_refused():
-    merged = config_tracking_merge_facts({}, "erag", {"flag": "true"})
-    assert config_tracking_merge_facts(merged, "erag", {"flag": "false"})["flag"] == {"layer": "erag", "value": "false"}
-    with pytest.raises(ValueError, match="erag and other both set flag"):
+    merged = config_tracking_merge_facts({}, "chatbot", {"flag": "true"})
+    assert config_tracking_merge_facts(merged, "chatbot", {"flag": "false"})["flag"] == {"layer": "chatbot", "value": "false"}
+    with pytest.raises(ValueError, match="chatbot and other both set flag"):
         config_tracking_merge_facts(merged, "other", {"flag": "true", "own": "x"})
 
 
@@ -1297,9 +1297,9 @@ def test_config_tracking_judges_the_resume_of_a_failed_upgrade():
     # The save runs only after a successful run, so the resume must set the fired rules' facts again.
     defaults = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", "..", "..", "roles",
                                                 "layer_checks", "defaults", "main.yaml")))
-    classes = {"erag": "resume", "inference": "reinstall"}
+    classes = {"chatbot": "resume", "inference": "reinstall"}
     assert check_layers(classes, "config_tracking", defaults["upgrade_checks_every_class"],
-                        defaults["upgrade_checks_also_classes"]["config_tracking"]) == ["erag"]
+                        defaults["upgrade_checks_also_classes"]["config_tracking"]) == ["chatbot"]
 
 
 def test_tracked_configuration_is_kept_in_a_secret():

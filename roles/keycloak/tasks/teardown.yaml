@@ -70,9 +70,7 @@
             kind: CustomResourceDefinition
             name: "{{ item }}"
             state: absent
-          loop:
-            - keycloaks.k8s.keycloak.org
-            - keycloakrealmimports.k8s.keycloak.org
+          loop: "{{ __keycloak_crds }}"
           failed_when: false
 
         - name: "keycloak | Delete namespace"

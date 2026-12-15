@@ -12,8 +12,8 @@
 
 repos:
   - layer: "inference"
-    url: "https://github.com/intel/enterprise-inference"
-    dest: "enterprise.ai-inference"
+    url: "https://github.com/intel/inference-toolkit"
+    dest: "inference-toolkit"
     rev: "main"
     deployment_subdir: ""
     config_dir: ""
