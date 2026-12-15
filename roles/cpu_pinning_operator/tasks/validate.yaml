@@ -44,3 +44,8 @@
         | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True') | list | length > 0
     fail_msg: "BalloonsClusterConfig/cluster is not Ready: no node is provisioned for pinning"
     success_msg: "CPU Pinning Operator is serving and pinning nodes"
+
+- name: "cpu_pinning_operator | Check the plugin applied each node's policy"
+  ansible.builtin.include_tasks: node_policies.yaml
+  vars:
+    cpu_pinning_operator_policy_retries: 1

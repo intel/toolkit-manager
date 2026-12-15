@@ -10,10 +10,11 @@
 # deploys them without any balloon annotation of its own. The chart bundles the
 # NRI balloons plugin, so it replaces the nri_cpu_balloons role, never runs next to it.
 
-# No chart repository is published: the chart is installed from a checkout of this tag.
-cpu_pinning_operator_repo: "https://github.com/intel/cpu-pinning-operator"
-cpu_pinning_operator_version: "v1.0.0"
-cpu_pinning_operator_src_dir: "{{ playbook_dir }}/../.cpu-pinning-operator"
+# The chart is published in Intel's Helm repository (https://github.com/intel/helm-charts).
+cpu_pinning_operator_chart_repo_name: "intel"
+cpu_pinning_operator_chart_repo_url: "https://intel.github.io/helm-charts"
+cpu_pinning_operator_chart: "cpu-pinning-operator"
+cpu_pinning_operator_version: "1.0.0"
 
 cpu_pinning_operator_namespace: "cpu-pinning-operator-system"
 cpu_pinning_operator_release: "cpu-pinning-operator"
@@ -33,9 +34,14 @@ nri_deployment_profile: "siblings"
 nri_reserved_cpu_list: ""
 
 # Intel® Priority Core Turbo: the plugin applies the operator's CPU classes (GPU pods'
-# cores high priority, CPU model balloons low) through SST-CP. Runs the plugin
-# privileged with the host's /dev; a no-op on nodes without /dev/isst_interface.
-cpu_pinning_operator_pct_enabled: true
+# cores high priority, CPU model balloons low) through SST-CP. Off by default, as in
+# the operator's chart: it needs a CPU with SST-TF, and on a node that has the SST
+# interface but no SST-TF the plugin rejects its whole config. It also puts CPU model
+# balloons in the low-priority class. Runs the plugin privileged with the host's /dev.
+cpu_pinning_operator_pct_enabled: false
 
 # Any other chart value (deploy/cpu-pinning-operator/values.yaml), merged last.
 cpu_pinning_operator_extra_values: {}
+
+# How long install and validate wait (x 10 s) for the plugin to apply each node's policy.
+cpu_pinning_operator_policy_retries: 30

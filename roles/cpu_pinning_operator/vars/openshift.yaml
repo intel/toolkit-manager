@@ -4,7 +4,10 @@
 # grant and openshift-* in the reserved pool.
 _cpu_pinning_operator_platform_values:
   openShift: {enabled: true}
-  balloonsClusterConfig: {balloon: {reservedNamespaces: ["kube-system", "openshift-*"]}}
+  # "*" first, as in the operator's default and nri-balloons: every unpinned pod goes to
+  # the reserved pool. Without it, pods outside these namespaces land on the shared
+  # default balloon, on the physical cores the models leave, and may not fit.
+  balloonsClusterConfig: {balloon: {reservedNamespaces: ["*", "kube-system", "openshift-*"]}}
   nri-resource-policy-balloons: {openshift: {grant-scc: true}}
 # User-workload monitoring's Prometheus.
 _cpu_pinning_operator_metrics_readers:
