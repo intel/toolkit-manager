@@ -39,6 +39,29 @@ def test_configfs_is_a_hostpath_volume_not_an_nri_annotation():
     assert mounts["host-configfs"]["readOnly"] is False
 
 
+def test_no_attestation_container_is_privileged():
+    pod = daemonset()["spec"]["template"]["spec"]
+    assert pod["automountServiceAccountToken"] is False
+    for c in pod["initContainers"] + pod["containers"]:
+        assert not c.get("securityContext", {}).get("privileged", False), c["name"]
+    check = container(pod, "one-td-support-checks")["securityContext"]
+    assert check["capabilities"] == {"drop": ["ALL"]}
+    assert check["allowPrivilegeEscalation"] is False
+    attest = container(pod, "tdx-attestation")["securityContext"]
+    assert attest["allowPrivilegeEscalation"] is False
+    assert attest["appArmorProfile"] == {"type": "Unconfined"}
+    assert attest["seccompProfile"] == {"type": "RuntimeDefault"}
+
+
+def test_attestation_container_gets_only_the_tdx_device_node():
+    template = daemonset()["spec"]["template"]["spec"]
+    volumes = {v["name"]: v for v in template["volumes"]}
+    assert volumes["tdx-guest-device"]["hostPath"] == {"path": "/dev/tdx_guest"}
+    mounts = {m["name"]: m["mountPath"] for m in container(template, "tdx-attestation")["volumeMounts"]}
+    assert mounts == {"attester-bin": "/usr/local/bin", "host-configfs": "/sys/kernel/config",
+                      "tdx-guest-device": "/dev/tdx_guest"}
+
+
 def test_attester_is_built_from_the_pinned_commit():
     build = container(daemonset()["spec"]["template"]["spec"], "build-trustee-attester")
     assert env(build)["GUEST_COMPONENTS_REF"] == _DEFAULTS["tdx_guest_components_ref"]

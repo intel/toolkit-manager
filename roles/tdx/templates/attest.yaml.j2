@@ -13,13 +13,17 @@ spec:
         app.kubernetes.io/name: tdx-attestation
     spec:
       nodeSelector: {{ tdx_node_selector | default({}) | to_json }}
+      automountServiceAccountToken: false
       initContainers:
         - name: one-td-support-checks
           image: busybox:1.36
           imagePullPolicy: IfNotPresent
           securityContext:
-            privileged: true
             runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           command:
             - /bin/sh
             - -ec
@@ -109,8 +113,16 @@ spec:
               value: {{ kbs_address | trim | to_json }}
             - name: KBS_RESOURCE_PATH
               value: {{ kbs_attestation_resource_path | string | to_json }}
+          # Not privileged. The quote comes through configfs-tsm, so the container gets only the host's configfs and
+          # the TDX device node (trustee-attester detects the TD by it). The runtime's default AppArmor profile
+          # denies writes under /sys, where configfs-tsm lives, so AppArmor is off for this container only.
           securityContext:
-            privileged: true
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            appArmorProfile:
+              type: Unconfined
+            seccompProfile:
+              type: RuntimeDefault
           readinessProbe:
             exec:
               command:
@@ -152,6 +164,8 @@ spec:
             - name: host-configfs
               mountPath: /sys/kernel/config
               readOnly: false
+            - name: tdx-guest-device
+              mountPath: /dev/tdx_guest
       volumes:
         - name: attester-bin
           emptyDir: {}
@@ -167,3 +181,7 @@ spec:
           hostPath:
             path: /sys/kernel/config
             type: Directory
+        # No type check: if the device is missing, the support check above says so before this is mounted.
+        - name: tdx-guest-device
+          hostPath:
+            path: /dev/tdx_guest
