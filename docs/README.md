@@ -1,5 +1,9 @@
 # Toolkit Manager documentation
 
+<p align="center">
+  <img src="assets/banner.jpg" alt="Toolkit Manager">
+</p>
+
 Start with the table. Each row is one job and one page. The sections under it are the same pages, grouped by folder, for when you already know the area.
 
 > **Toolkit Manager** installs, upgrades and tears down every layer: Kubernetes, the platform, the Intel® Inference Toolkit, and the Intel® Agent Toolkit or Intel® Chatbot Toolkit on top. Run every command from the root of this repository; `init` clones the other repositories under `ext/`. The [project README](../README.md#quick-start) walks up the layers on one machine.
