@@ -373,3 +373,8 @@ The attestation also runs again whenever the Pod restarts, for example after the
 - Take reference values only from a TD started from the trusted image, before it runs any workload, on a host that you trust. Anyone who can change that TD, its firmware, or its boot chain before you read its quote can change the values Trustee will trust. Prefer values calculated by `tdx-measure` where they are right.
 - The upstream [Docker installation guide](https://confidentialcontainers.org/docs/attestation/installation/docker/) recommends Docker Compose for quick evaluation. Use the upstream [installation overview](https://confidentialcontainers.org/docs/attestation/installation/) to choose an appropriate production deployment method.
 - The CoCo [guest attestation API](https://confidentialcontainers.org/docs/features/get-attestation/) has separate security considerations. This guide configures the Trustee KBS endpoint used by this deployment; it does not replace Trustee verification with a direct evidence fetch.
+
+## Next steps
+
+- [Intel® TDX: the whole stack in one Trust Domain](../deployment/intel-tdx.md): the settings for the stack in the TD, the checks after install, what is protected, and the limits
+- [Intel® TDX: encrypted disks and no host logins](../deployment/intel-tdx-encrypted-disks.md): optional, an encrypted TD image whose disk key a Trustee releases only after attestation
