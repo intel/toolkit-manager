@@ -46,33 +46,6 @@
     - not _observability_from_olm | bool
     - _obs_prom_check.status is defined
   block:
-    # ── Prometheus Adapter (must go first — owns the custom.metrics APIService) ─
-
-    - name: "observability | Check Prometheus Adapter release"
-      kubernetes.core.helm_info:
-        name: prometheus-adapter
-        release_namespace: "{{ observability_namespace }}"
-      register: _obs_prom_adapter_check
-      failed_when: false
-
-    - name: "observability | Uninstall Prometheus Adapter"
-      kubernetes.core.helm:
-        name: prometheus-adapter
-        release_namespace: "{{ observability_namespace }}"
-        state: absent
-        wait: "{{ helm_wait }}"
-        timeout: "{{ helm_timeout }}"
-      failed_when: false
-      when: _obs_prom_adapter_check.status is defined
-
-    - name: "observability | Delete orphaned custom.metrics APIService"
-      kubernetes.core.k8s:
-        api_version: apiregistration.k8s.io/v1
-        kind: APIService
-        name: v1beta1.custom.metrics.k8s.io
-        state: absent
-      failed_when: false
-
     - name: "observability | Delete the mesh policies"
       kubernetes.core.k8s:
         api_version: security.istio.io/v1
@@ -82,9 +55,7 @@
         state: absent
       loop:
         - {kind: PeerAuthentication, name: allow-webhook-operator}
-        - {kind: PeerAuthentication, name: allow-metrics-adapter}
         - {kind: AuthorizationPolicy, name: authz-webhook-operator}
-        - {kind: AuthorizationPolicy, name: authz-metrics-adapter}
       loop_control:
         label: "{{ item.kind }} {{ item.name }}"
       when: _obs_keep_namespace | bool

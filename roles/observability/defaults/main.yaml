@@ -7,7 +7,6 @@
 #   - Grafana Loki           (log aggregation, monolithic mode)
 #   - Grafana Tempo          (distributed tracing, monolithic mode)
 #   - OpenTelemetry Collector (DaemonSet — collects logs/traces from all pods)
-#   - Prometheus Adapter     (custom.metrics.k8s.io API for HPA autoscaling)
 #
 # All components run in the same namespace and share a single Grafana instance
 # that is pre-wired with Loki and Tempo datasources.
@@ -77,8 +76,6 @@ _obs_tempo_config: !unsafe |
     {{- end }}
 # OpenTelemetry Collector chart 0.153.0 (image tag below)
 observability_otel_collector_version: "0.153.0"
-# Prometheus Adapter 4.11.0
-observability_prometheus_adapter_version: "4.11.0"
 # Newer than the charts' default images, for CVE fixes.
 observability_grafana_image_tag: "13.0.14"
 observability_sidecar_image_tag: "2.14.3"         # k8s-sidecar for Grafana and Loki

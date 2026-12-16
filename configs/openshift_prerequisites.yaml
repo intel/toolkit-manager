@@ -128,7 +128,7 @@ openshift_prerequisites:
     title: Custom Metrics Autoscaler
     doc: "#7-custom-metrics-autoscaler"
     layers: [platform]
-    when: "{{ keda_enabled | default(false) | bool }}"
+    when: "{{ keda_enabled | default(true) | bool }}"
     package: openshift-custom-metrics-autoscaler-operator
     channel: stable
     version: "2.19.0-4"
