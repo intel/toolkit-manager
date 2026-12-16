@@ -19,6 +19,7 @@ Start with the table. Each row is one job and one page. The sections under it ar
 | Add or remove nodes on a running cluster | [Node scaling](deployment/node-scaling.md) |
 | Build a cluster on a dedicated high-speed fabric | [Rack-scale deployment](deployment/rack-scale.md) |
 | Install on OpenShift | [Deploy on OpenShift](deployment/openshift.md) |
+| Run the whole stack in an Intel® TDX Trust Domain | [Intel® TDX: the whole stack in one Trust Domain](deployment/intel-tdx.md) |
 | Use NetApp ONTAP for storage | [NetApp ONTAP and Trident](deployment/netapp-ontap.md) |
 | Upgrade, back up or restore a layer | [Upgrade a layer](deployment/upgrade.md) |
 | See which YAML file holds a setting | [Configuration](configuration/configuration.md) |
@@ -71,6 +72,8 @@ Do these in order: prerequisites, getting started, then a model.
 | [Rack-scale deployment](deployment/rack-scale.md) | The rack profile, Ceph on the fabric, GPU nodes, validation and troubleshooting |
 | [Rack-scale topologies](deployment/rack-scale-topologies.md) | Star, Clos, L2 and none: cabling, routing and the profile keys each needs |
 | [Deploy on OpenShift](deployment/openshift.md) | Preparing an OpenShift and OpenShift AI cluster, then installing on top |
+| [Intel® TDX: the whole stack in one Trust Domain](deployment/intel-tdx.md) | Settings, checks, protection and limits for the stack in one Intel® TDX Trust Domain |
+| [Intel® TDX: encrypted disks and no host logins](deployment/intel-tdx-encrypted-disks.md) | Optional: an encrypted TD image, its disk key from a Trustee, no host logins |
 | [NetApp ONTAP and Trident](deployment/netapp-ontap.md) | Trident and ONTAP as the storage backend |
 | [Upgrade a layer](deployment/upgrade.md) | Upgrading through `install`, the upgrade checks, backup, restore and rollback |
 
