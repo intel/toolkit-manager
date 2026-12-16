@@ -432,7 +432,7 @@ Repeat this for every new image.
 | `encrypt-data-disk.sh` stops: a folder holds data, or a service runs | Run it right after the first login, before you install Kubernetes. |
 | `ssh -J` reports a changed host key | Something other than your TD answered, or the image was rebuilt. Don't accept the key: check the TD and the pinned key. |
 
-## Tested with
+## Versions this guide uses
 
 | Piece | Version |
 |---|---|
@@ -441,7 +441,7 @@ Repeat this for every new image.
 | Intel FDE tool | [`intel/confidential-computing.tee.tools`](https://github.com/intel/confidential-computing.tee.tools) at `2a59d82` |
 | Disk-key Trustee | v0.23.0 release images (digests in `setup-disk-trustee.sh`) under Podman 4.9.3, `kbs-client` v0.23.0 (`564a3ba`), Intel PCS as the collateral service |
 | Platform's Trustee | as in [Intel® TDX attestation](../configuration/tdx-attestation.md) (commit `8b0f078`, after v0.23.0) |
-| TD | 64 vCPUs, 256 GB memory, 30 GB root, 400 GB data disk |
+| TD (example size) | 64 vCPUs, 256 GB memory, 30 GB root, 400 GB data disk |
 
 ---
 
