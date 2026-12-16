@@ -26,7 +26,7 @@ Real protection needs secrets, such as data or model keys, that the workloads ge
 - **TD size:** the vCPU count, memory, and disk size depend on the solution you deploy in the TD. Use the system requirements in that solution's documentation. The `tdx-measure` metadata must use the same vCPU count and memory as the TD.
 - **Trustee host:** a trusted Linux host with Docker Engine and the Docker Compose plugin, reachable from the TD on TCP `8080`.
 - **Administration host for `tdx-measure`:** a trusted Linux host with the Rust toolchain. Indirect boot (QCOW2 image) also needs `guestfish`, for example `sudo apt-get install libguestfs-tools` on Ubuntu. Direct boot with generated ACPI tables needs Docker with Buildx.
-- **TD guest OS:** a kernel with Intel® TDX guest support (`CONFIG_INTEL_TDX_GUEST`) and configfs quote reports (`CONFIG_TSM_REPORTS`), its kernel config file in `/boot`, the `/dev/tdx_guest` device, and configfs mounted at `/sys/kernel/config` (systemd mounts it at boot). The attestation Pod is privileged: it reads `/boot` and `/dev` and writes to `/sys/kernel/config` on the node.
+- **TD guest OS:** a kernel with Intel® TDX guest support (`CONFIG_INTEL_TDX_GUEST`) and configfs quote reports (`CONFIG_TSM_REPORTS`), its kernel config file in `/boot`, the `/dev/tdx_guest` device, and configfs mounted at `/sys/kernel/config` (systemd mounts it at boot). The attestation Pod reads `/boot` and `/dev` and writes to `/sys/kernel/config` on the node. It isn't privileged, but it mounts host folders and runs its attester container without AppArmor confinement, so if your cluster enforces Pod Security Admission, label `tdx-system` with `pod-security.kubernetes.io/enforce=privileged`.
 - **Network access from the TD:** each time the attestation Pod starts, it pulls the `busybox:1.36`, `rust:1.95.0-trixie`, and `debian:trixie-slim` images from Docker Hub, installs packages from the Debian mirrors, fetches the pinned `confidential-containers/guest-components` commit from GitHub, and builds `trustee-attester` with crates from crates.io and Git dependencies from GitHub. Behind a proxy, see [Configure this deployment](#2-configure-this-deployment).
 
 ## Prepare the Intel® TDX Guest VM
@@ -39,7 +39,7 @@ Trustee's Attestation Service (AS) evaluates Intel® TDX evidence using its atte
 
 ### Build `tdx-measure`
 
-On a trusted Linux administration host, install the Rust prerequisites described in the upstream README, then build the CLI. Pin a commit instead of building the latest code; this guide was tested with commit `08fc620`:
+On a trusted Linux administration host, install the Rust prerequisites described in the upstream README, then build the CLI. Pin a commit instead of building the latest code; this guide uses commit `08fc620`:
 
 ```bash
 git clone https://github.com/virtee/tdx-measure.git
@@ -130,7 +130,7 @@ The register values change when the firmware, boot loader, kernel, initrd, or ke
 
 Use a trusted Linux host with Docker Engine and the Docker Compose plugin installed. It must have a stable IP address or DNS name reachable from the Kubernetes nodes and Pods.
 
-Clone the official Trustee repository. Pin a release tag or commit instead of building the latest code: the policy patch below uses line numbers, so it only fits the Trustee version it was written for. This guide was tested with commit `8b0f07877ee1564630f4c8fa204d4ea0eb3b0934` (41 commits after `v0.23.0`):
+Clone the official Trustee repository. Pin a release tag or commit instead of building the latest code: the policy patch below uses line numbers, so it only fits the Trustee version it was written for. The patch is written for commit `8b0f07877ee1564630f4c8fa204d4ea0eb3b0934` (41 commits after `v0.23.0`):
 
 ```bash
 git clone https://github.com/confidential-containers/trustee.git
@@ -260,7 +260,7 @@ For example, if the Trustee host is `192.168.10.1`:
 kbs_address: "http://192.168.10.1:8080"
 ```
 
-A plain `http://` address is for evaluation: the host can impersonate Trustee (see [What this proves, and what it doesn't](#what-this-proves-and-what-it-doesnt)). The attestation Pod has no setting for a private CA yet, so a Trustee whose HTTPS certificate is signed by a private CA is not supported; adding one is a follow-up.
+A plain `http://` address is for evaluation: the host can impersonate Trustee (see [What this proves, and what it doesn't](#what-this-proves-and-what-it-doesnt)). The attestation Pod has no setting for a private CA, so a Trustee whose HTTPS certificate is signed by a private CA is not supported.
 
 **Behind a proxy:** the attestation Pod uses the `http_proxy`, `https_proxy`, and `no_proxy` values from `global_config.yaml` (see [Proxy](configuration.md#proxy)). Add the Trustee host, exactly as written in `kbs_address`, to `no_proxy`. Otherwise the Pod sends its requests to Trustee through the proxy and attestation fails. For example:
 
@@ -279,7 +279,7 @@ Intel® TDX supports two CPU policies (see [CPU policy](configuration.md#cpu-pol
 - `nri-balloons` (the default): recommended for model serving.
 - `best-effort`: no CPU pinning. This policy is unrelated to the Kubernetes Pod `BestEffort` QoS class.
 
-Preflight rejects `tdx_enabled: true` with `kubelet-static`: that policy is not tested with Intel® TDX. While `tdx_attestation_enabled` is true, preflight also stops the install when `kbs_address` is empty or does not start with `http://` or `https://`.
+Preflight rejects `tdx_enabled: true` with `kubelet-static`: that policy is not supported with Intel® TDX. While `tdx_attestation_enabled` is true, preflight also stops the install when `kbs_address` is empty or does not start with `http://` or `https://`.
 
 Optional settings, also in `global_config.yaml`:
 
@@ -364,14 +364,6 @@ kubectl -n tdx-system delete pod -l app.kubernetes.io/name=tdx-attestation
 ```
 
 The attestation also runs again whenever the Pod restarts, for example after the TD reboots.
-
-### Upgrade from an earlier install
-
-Clusters installed from earlier versions of this change (PR #83) have the NRI device-injector plugin (the `nri_device_injector` component), which mounted configfs into the attestation Pod. The attestation Pod now mounts the node's `/sys/kernel/config` directly, and the plugin is no longer installed or removed by the installer. On a cluster that still runs it, delete it:
-
-```bash
-kubectl -n kube-system delete daemonset nri-plugin-device-injector
-```
 
 ## Security considerations
 
