@@ -10,6 +10,10 @@ istio_namespace: "istio-system"
 
 istio_mtls_mode: "STRICT"
 
+# Istio's global.platform (k3s, microk8s, gke…): where the CNI agent finds the
+# cluster's CNI config and binaries. Empty: k3s is detected from its nodes.
+istio_platform: ""
+
 # Only the CA exception lives here — istio-csr bootstraps in istio_csr_namespace, a
 # genuine istio-role dependency. Every other mesh-edge / webhook exception is owned by
 # the component that creates the workload (its own role applies its PeerAuthentication

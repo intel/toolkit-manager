@@ -254,6 +254,7 @@ determine_total_reserved() {
     local total_numa=$1
     local total_cpus=$2
     local reserved_cpus
+    local all_siblings=false
 
     if [[ -n "$TOTAL_RESERVED" ]]; then
         # Manual override (legacy mode)
@@ -275,6 +276,7 @@ determine_total_reserved() {
             reserved_cpus=${PROFILE_CPUS["standard"]}
         else
             reserved_cpus=$((logical_cpus - physical_cpus))
+            all_siblings=true
             log_info "Using 'siblings' profile: reserving ALL ${reserved_cpus} sibling vCPUs"
             log_info "Physical cores (${physical_cpus}) remain available for model balloons"
         fi
@@ -294,10 +296,10 @@ determine_total_reserved() {
         reserved_cpus=4
     fi
 
-    # Validation: Warn if reserved exceeds 25% of total CPUs
+    # Validation: Warn if reserved exceeds 25% of total CPUs; all siblings are half by design.
     local max_reserved=$((total_cpus * 25 / 100))
-    if [[ $reserved_cpus -gt $max_reserved ]]; then
-        log_warning "Reserved vCPUs ($reserved_cpus) exceeds 25% of total ($max_reserved)."
+    if [[ $reserved_cpus -gt $max_reserved && "$all_siblings" == false ]]; then
+        log_warning "Reserved vCPUs ($reserved_cpus) exceed 25% ($max_reserved) of the $total_cpus vCPUs."
         log_warning "There may not be sufficient CPUs available for inference workloads."
         log_warning "Consider using a larger machine or a smaller reservation profile."
         log_warning "Proceeding with deployment..."

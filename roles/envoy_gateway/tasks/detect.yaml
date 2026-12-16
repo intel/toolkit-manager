@@ -136,6 +136,16 @@
     _crds_apply: "{{ _managed | bool and (_action != 'keep' or _cur == envoy_gateway_version) }}"
     _foreign_older: >-
       {{ not _crds_ours | bool and (not _crd_bundle or _crd_bundle is version(envoy_gateway_gateway_api_version, '<')) }}
+    _foreign_newer: >-
+      {{ not _crds_ours | bool and _crd_bundle and _crd_bundle is version(envoy_gateway_gateway_api_version, '>') }}
+    # A distribution add-on (k3s 1.37+ gateway-api-crd HelmChart) re-applies its CRDs if they are deleted.
+    _distro_crds: >-
+      {{ _gwapi_crds | map(attribute='metadata.annotations', default={}) | map('dict2items') | flatten
+         | selectattr('key', 'eq', 'meta.helm.sh/release-name') | selectattr('value', 'eq', 'gateway-api-crd')
+         | list | length > 0 }}
+    _distro_hint: >-
+      ; the distribution's gateway-api-crd add-on owns them. To use the tested bundle, disable it
+      (k3s: --disable gateway-api-crd) and delete those CRDs before installing.
     _crd_channel: "{{ (_gw_crd.metadata.annotations | default({})).get('gateway.networking.k8s.io/channel', '') if _gw_crd is not none else '' }}"
     # Only when missing or older (never downgrade: safe-upgrades denies it). At
     # the same version only standard ones are re-applied, so experimental CRDs
@@ -197,6 +207,10 @@
         msg: >-
           Gateway API CRDs {{ _crd_bundle or '(no version)' }} from another tool are older than
           {{ envoy_gateway_gateway_api_version }} and left as they are; gateway_api_crds_takeover: true replaces them.
+      - show: "{{ _foreign_newer | bool and not _platform_crds | bool }}"
+        msg: >-
+          Gateway API CRDs {{ _crd_bundle }} from another tool are newer than the {{ envoy_gateway_gateway_api_version }}
+          Envoy Gateway {{ envoy_gateway_version }} is tested with, and are left as they are{{ _distro_hint if _distro_crds | bool else '.' }}
       - show: "{{ _platform_crds | bool and (_foreign_older | bool or _gw_crd is none) }}"
         msg: >-
           Gateway API CRDs {{ _crd_bundle or '(none)' }} belong to the OpenShift Ingress Operator and are
