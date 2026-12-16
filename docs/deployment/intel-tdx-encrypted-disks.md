@@ -406,7 +406,7 @@ Repeat this for every new image.
 
 - **Log in:** only with your key, through the host (`ssh -J`, step 7). There is no console login and no password: if SSH breaks inside the TD, the way back is a new image.
 - **Users** sign in to the toolkit as usual (Keycloak). The TD is on the host's private `virbr0` network: reach its gateway through the host, for example with an SSH tunnel or a host port forward to the TD's port 443. TLS ends inside the TD.
-- **Restart** (also after a host reboot): run `boot-td.sh` again. The TD attests again and opens both disks without any input. The disk-key Trustee must be reachable at every boot.
+- **Restart** (also after a host reboot): run `boot-td.sh` again. The TD attests again and opens both disks without any input. The disk-key Trustee must be reachable at every boot. Then check the services: some pods may need to be recreated ([Limits and pitfalls](intel-tdx.md#limits-and-pitfalls), "Restarting the TD").
 - **Expiries.** Put these dates in a calendar: when one passes, the TD no longer boots.
   - **the approved values:** RVPS keeps values uploaded with `--type sample` for 12 months, then drops them, and every boot is refused (`PolicyDeny`). Upload `refvals.json` again before then (step 6, `kbs set-reference-value`)
   - **the KBS certificate** and **the AS signing certificate** are valid for 1 year. With an expired KBS certificate, the FDE agent refuses the TLS connection; with an expired AS certificate, the KBS refuses the attestation result. Either way the TD gets no key, and the boot stops. Renew them before then: delete `keys/kbs.crt` and `keys/kbs.key`, or `keys/token.key`, and run `setup-disk-trustee.sh` again
