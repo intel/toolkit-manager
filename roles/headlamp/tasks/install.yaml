@@ -39,6 +39,9 @@
         src: authentication-config.yaml.j2
         dest: "{{ log_dir }}/headlamp-authentication-config.yaml"
         mode: "0600"
+      vars:
+        # Owner-applied file only: installer clusters set --anonymous-auth, which conflicts with the field.
+        __headlamp_byo_render: true
 
     - name: "headlamp | API server trust not declared yet"
       ansible.builtin.debug:

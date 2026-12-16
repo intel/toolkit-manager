@@ -118,17 +118,33 @@ of the platform, until you choose one:
    kube-apiserver with `--authentication-config=<that path>`. Mount the
    directory, not the file, so later changes reach the API server. This flag
    cannot be combined with the `--oidc-*` flags.
+
+   On k3s the API server runs inside the k3s process, so it reads the host path directly.
+   Copy the file to `/etc/rancher/k3s/authn/authentication-config.yaml` first, then add it to
+   `/etc/rancher/k3s/config.yaml` (or a drop-in in `/etc/rancher/k3s/config.yaml.d/`) and restart k3s (`systemctl restart k3s`):
+
+   ```yaml
+   kube-apiserver-arg:
+     - authentication-config=/etc/rancher/k3s/authn/authentication-config.yaml
+   ```
+
+   RKE2 uses the same setting in `/etc/rancher/rke2/config.yaml`. Its API server is a static
+   pod, so also add `kube-apiserver-extra-mount: ["/etc/rancher/rke2/authn:/etc/rancher/rke2/authn:ro"]`.
 3. The file uses `apiserver.config.k8s.io/v1` (Kubernetes 1.34 and later). On
-   1.30 to 1.33, change it to `apiserver.config.k8s.io/v1beta1`.
+   1.30 to 1.33, change it to `apiserver.config.k8s.io/v1beta1`. Its `anonymous` block allows
+   unauthenticated calls only to `/livez`, `/readyz` and `/healthz` (k3s stops passing
+   `--anonymous-auth=false` once this file is set); it needs 1.32 or later, so delete it on 1.30 and 1.31.
 4. The API server fetches the realm's keys from the issuer URL, so the
    control-plane nodes must resolve the Keycloak host (`keycloak.<base>`, or
    `<base>` in path mode) to the gateway. The file already carries the gateway
-   CA when the certificate is not publicly trusted.
+   CA when the certificate is not publicly trusted. If the nodes use an HTTP proxy,
+   add the Keycloak host to the `NO_PROXY` of the API server process (k3s:
+   `/etc/systemd/system/k3s.service.env`).
 5. Set `headlamp_byo_apiserver_trusted: true` in `global_config.yaml` and run
    `./toolkit_manager.sh install platform --env <name>` again. In path mode that
    also turns on the bare-domain redirect to Headlamp, which `install headlamp` alone does not.
 6. Check: `./toolkit_manager.sh validate platform --env <name>` confirms the
-   API server accepts a realm token.
+   API server accepts a realm token, and fails if it does not.
 
 On a managed cluster (EKS, AKS, GKE and others), use the provider's OIDC
 identity-provider setting with the same values: issuer from the installer's
