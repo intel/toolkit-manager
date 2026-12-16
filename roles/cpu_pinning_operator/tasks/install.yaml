@@ -72,9 +72,29 @@
   block:
     - name: "cpu_pinning_operator | Assert a known profile"
       ansible.builtin.assert:
-        that: _cpo_list or _cpo_profile in ['siblings'] + (_cpo_counts.keys() | list)
+        that: (_cpo_list | length > 0) or _cpo_profile in ['siblings'] + (_cpo_counts.keys() | list)
         fail_msg: "nri_deployment_profile='{{ _cpo_profile }}': use siblings, minimal, standard, observability or full."
         quiet: true
+
+    # The count below takes the list on trust (`| int` makes any typo a number), so check its form first.
+    - name: "cpu_pinning_operator | Assert nri_reserved_cpu_list is a cpuset"
+      vars:
+        _cpo_bad_ranges: >-
+          {%- set bad = [] -%}
+          {%- for part in _cpo_list.split(',') if '-' in part -%}
+            {%- set ends = part.split('-') | map('int') | list -%}
+            {%- if ends[0] > ends[-1] -%}{%- set _ = bad.append(part) -%}{%- endif -%}
+          {%- endfor -%}
+          {{ bad }}
+      ansible.builtin.assert:
+        that:
+          - _cpo_list is match('^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$')
+          - _cpo_bad_ranges | length == 0
+        fail_msg: >-
+          nri_reserved_cpu_list='{{ _cpo_list }}' is not a cpuset such as 0-3,64-67
+          (comma-separated CPU IDs or low-high ranges).
+        quiet: true
+      when: _cpo_list | length > 0
 
     - name: "cpu_pinning_operator | Balloon settings"
       ansible.builtin.set_fact:
@@ -83,6 +103,43 @@
              if not _cpo_list and _cpo_profile == 'siblings'
              else {'cpuAllocation': 'hyperthreads',
                    'reserved': {'cpus': (_cpo_list_count | int) if _cpo_list else _cpo_counts[_cpo_profile]}} }}
+
+# Changing how the CPUs are split (physical cores or hyperthreads, the sibling policy, the
+# reserved size) re-places the models already pinned: the plugin moves them onto the new
+# layout, often onto fewer physical cores, without restarting them (their vLLM thread
+# binding goes stale) and the operator only reports a Drifted event. Refuse while models
+# run; undeploying them first, or cpu_pinning_operator_allow_repin, lets it through.
+- name: "cpu_pinning_operator | Read the CPU split in use"
+  kubernetes.core.k8s_info:
+    api_version: cpu-pinning-operator.intel.com/v1alpha1
+    kind: "{{ item }}"
+  loop: [BalloonsClusterConfig, BalloonPinningPolicy]
+  register: _cpo_live
+
+- name: "cpu_pinning_operator | Refuse to change the CPU split under running models"
+  vars:
+    _cpo_live_bcc: "{{ (_cpo_live.results[0].resources | default([]) | selectattr('metadata.name', 'eq', 'cluster') | list | first | default({})).spec | default({}) }}"
+    _cpo_bound: "{{ _cpo_live.results[1].resources | default([]) | map(attribute='status') | map('default', {}) | map(attribute='boundPodsTotal') | map('default', 0) | map('int') | sum }}"
+    _cpo_split: >-
+      {%- set ns = namespace(out=[]) -%}
+      {%- for b in [_cpo_balloon, (_cpo_live_bcc.balloon | default({}))] -%}
+        {%- set sib = b.htSiblingPolicy | default('exclude') -%}
+        {%- set ns.out = ns.out + [[b.cpuAllocation | default(''), sib,
+                                    '' if sib == 'reserved' else ((b.reserved | default({})).cpus | default(''))]] -%}
+      {%- endfor -%}
+      {{ ns.out }}
+  ansible.builtin.assert:
+    that: >-
+      not _cpo_live_bcc or _cpo_split[0] == _cpo_split[1] or (_cpo_bound | int) == 0
+      or cpu_pinning_operator_allow_repin | bool
+    fail_msg: >-
+      This install changes how the operator splits the CPUs (cpuAllocation / htSiblingPolicy /
+      reserved: {{ _cpo_split[1] | join(' / ') }} -> {{ _cpo_split[0] | join(' / ') }}) while
+      {{ _cpo_bound }} pinned pod(s) run. The plugin would move them onto the new layout without
+      restarting them. Undeploy the models (`./model-manager undeploy <name>`), re-run the
+      install, then deploy them again; or set cpu_pinning_operator_allow_repin: true to change it
+      anyway, and redeploy the models afterwards.
+    quiet: true
 
 - name: "cpu_pinning_operator | Apply the CRDs of chart {{ cpu_pinning_operator_version }}"
   ansible.builtin.include_tasks: crds.yaml

@@ -55,7 +55,9 @@ Every pod that is not pinned runs on the reserved pool. It is sized by the same 
 | `minimal` / `standard` / `observability` / `full` | 8 / 12 / 16 / 20 CPUs reserved; models may get hyperthreads |
 | `nri_reserved_cpu_list: "0-3,64-67"` | that many CPUs reserved (8). The operator picks the CPU IDs. |
 
-With `siblings` the reserved pool is the set of hyperthread siblings, all of them (120 CPUs on a 120-core node), so no CPU count applies. For the counts, the operator keeps each node's reservation between 4 CPUs and 25% of its physical cores.
+With `siblings` the reserved pool is the set of hyperthread siblings, all of them (120 CPUs on a 120-core node), so no CPU count applies. For the counts, the operator keeps each node's reservation between 4 CPUs and 25% of its physical cores, and rounds it up to a multiple of the node's NUMA count (both policies do: on a 6-NUMA node `minimal` / `observability` / `full` reserve 12 / 18 / 24). The two policies choose different CPUs, though: `nri-balloons` reserves sibling pairs, the operator one thread per core. The node's label `cpu-pinning-operator.intel.com/reserved-cpus` shows the count applied, and its `BalloonsPolicy` (`node.<node>`, `spec.reservedResources`) the CPUs.
+
+**Changing the split under running models:** a new `nri_deployment_profile` or `nri_reserved_cpu_list` changes how the CPUs are split, between physical cores and hyperthreads and in the reserved size. The plugin then moves pinned models onto the new layout, often onto fewer physical cores, without restarting them, so their vLLM thread binding no longer matches. The install therefore refuses that change while pinned pods run. Undeploy the models (`./model-manager undeploy <name>`), re-run `install`, and deploy them again. To change it anyway, set `cpu_pinning_operator_allow_repin: true`, then redeploy the models.
 
 ## Settings
 
@@ -65,6 +67,7 @@ With `siblings` the reserved pool is the set of hyperthread siblings, all of the
 | `cpu_pinning_operator_containers` | `["main", "kserve-container"]` | Container names to pin (globs allowed) |
 | `cpu_pinning_operator_namespaces` | `["llm-inference"]` | Namespaces the webhook watches |
 | `cpu_pinning_operator_pct_enabled` | `false` | Intel® Priority Core Turbo, see below |
+| `cpu_pinning_operator_allow_repin` | `false` | Change the CPU split (`nri_deployment_profile`, `nri_reserved_cpu_list`) while models are pinned; redeploy them afterwards |
 | `cpu_pinning_operator_extra_values` | `{}` | Any other [chart value](https://github.com/intel/cpu-pinning-operator/blob/main/deploy/cpu-pinning-operator/values.yaml), merged last |
 
 For example, to refuse a model pod that does not fit instead of only warning about it:

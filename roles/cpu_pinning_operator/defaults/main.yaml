@@ -45,3 +45,8 @@ cpu_pinning_operator_extra_values: {}
 
 # How long install and validate wait (x 10 s) for the plugin to apply each node's policy.
 cpu_pinning_operator_policy_retries: 30
+
+# Change the CPU split (nri_deployment_profile, nri_reserved_cpu_list) while models are pinned.
+# The install refuses it by default: the plugin re-places running models without restarting
+# them. With true it goes ahead; redeploy the models afterwards.
+cpu_pinning_operator_allow_repin: false
