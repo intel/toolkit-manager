@@ -20,6 +20,8 @@ This catches mistakes: installing on a machine without Intel® TDX, a TD booted 
 
 Real protection needs secrets, such as data or model keys, that the workloads get only from Trustee after an attestation, over a connection the host cannot impersonate.
 
+The evidence carries the quote but not the firmware's event log: the Pod isn't privileged, and the container runtime hides `/sys/firmware` from it. Trustee logs `No Eventlog included inside the TDX evidence` and skips its event-log checks. The policy in this guide compares `RTMR1` and `RTMR2` from the quote, so its result is the same; a policy that uses event-log claims refuses the TD.
+
 ## Before you begin
 
 - **Intel® TDX host:** a bare-metal server with Intel® TDX enabled in the BIOS, set up as described in the next section, including the quote generation service the TD uses to get its quotes signed.

@@ -114,8 +114,11 @@ spec:
             - name: KBS_RESOURCE_PATH
               value: {{ kbs_attestation_resource_path | string | to_json }}
           # Not privileged. The quote comes through configfs-tsm, so the container gets only the host's configfs and
-          # the TDX device node (trustee-attester detects the TD by it). The runtime's default AppArmor profile
-          # denies writes under /sys, where configfs-tsm lives, so AppArmor is off for this container only.
+          # the TDX device node. trustee-attester picks TDX when it can open a configfs-tsm report or the device
+          # exists; with the device, a configfs-tsm failure stops it with an error instead of letting it fall back
+          # to sample evidence. The runtime's default AppArmor profile denies writes under /sys, where configfs-tsm
+          # lives, so AppArmor is off for this container only. Unprivileged containers can't read the firmware's
+          # event log (/sys/firmware is masked), so the evidence carries the quote only.
           securityContext:
             runAsUser: 0
             allowPrivilegeEscalation: false
