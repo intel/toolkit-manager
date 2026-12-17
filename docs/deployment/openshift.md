@@ -111,7 +111,7 @@ The operator watches only its own namespace, so install it **into `keycloak`**, 
 
 ### 7. Custom Metrics Autoscaler
 
-Autoscaling uses KEDA instead of the Prometheus Adapter that the installer deploys on vanilla Kubernetes; on OpenShift the `custom.metrics.k8s.io` API must not be taken over. With `keda_enabled: true`, install the operator from the marketplace **into `openshift-keda`** (all namespaces): the installer does not install KEDA on OpenShift, and preflight fails without it. The operator creates the `KedaController` named `keda` in `openshift-keda`; if it does not, create it as the guide describes. Its status must reach `Installation Succeeded`.
+Autoscaling on Prometheus metrics uses KEDA, as on vanilla Kubernetes, where the installer deploys it from Helm. With `keda_enabled: true` (the default), install the operator from the marketplace **into `openshift-keda`** (all namespaces): the installer does not install KEDA on OpenShift, and preflight fails without it. The operator creates the `KedaController` named `keda` in `openshift-keda`; if it does not, create it as the guide describes. Its status must reach `Installation Succeeded`.
 
 The chatbot layer needs the operator too, whatever `keda_enabled` says: with the chatbot layer's `hpa_enabled` (the default) its text extractor scales on KEDA, and the chatbot install stops if the cluster has no `scaledobjects.keda.sh`. Set `keda_enabled: true` so that preflight checks the operator before the platform layer runs.
 
@@ -278,7 +278,7 @@ What changes on OpenShift without any setting:
 | `intel_gpu_plugin` | installed where NFD finds an Intel GPU | skipped: the Intel Device Plugins Operator provides it |
 | `node_feature_discovery`, `keda` | installed from Helm | check the marketplace operator (steps 8 and 7); nothing is installed or torn down |
 | `seaweedfs` | installed with UID/GID 1000 | installed without fixed UIDs, so `restricted-v2` assigns them |
-| `observability` | kube-prometheus-stack, Loki, Tempo, OpenTelemetry Collector and Prometheus Adapter from Helm | checks the operators (steps 13–17) and user-workload monitoring (step 12), then creates their instances in `monitoring`; see [Observability on OpenShift](#observability-on-openshift) |
+| `observability` | kube-prometheus-stack, Loki, Tempo and OpenTelemetry Collector from Helm | checks the operators (steps 13–17) and user-workload monitoring (step 12), then creates their instances in `monitoring`; see [Observability on OpenShift](#observability-on-openshift) |
 | Storage (`storage_backend: local-path`) | local-path provisioner | the cluster's default StorageClass (step 1), as `custom`, assumed RWO. Set `storage_custom_rwx: true` for an RWX class (ODF CephFS, Trident) |
 | `cert_manager` | installed from Helm | checks that the cert-manager Operator runs (step 2); teardown does nothing |
 | `postgresql` | CNPG operator from Helm, then the `Cluster` | checks the marketplace CNPG operator (step 5), then creates only the `Cluster` |
@@ -368,7 +368,7 @@ What the installer does not cover on OpenShift yet. None of it stops an install 
 
 | Area | Today | Needed | Blocking |
 |---|---|---|---|
-| **Autoscaling** | The chatbot layer's `app_hpa` (Prometheus Adapter HPAs) is skipped on OpenShift. Only its text extractor scales, on the Custom Metrics Autoscaler ([step 7](#7-custom-metrics-autoscaler)) | The other HPAs on the Custom Metrics Autoscaler and user-workload monitoring | No |
+| **Autoscaling** | The EDP text extractor scales with a KEDA ScaledObject on the Custom Metrics Autoscaler ([step 7](#7-custom-metrics-autoscaler)), reading the Thanos Querier with a service account token. The guard scanners have no such token, so they keep their replicas | Token auth for the guards' ScaledObjects | No |
 | **Mesh capture of crash-looping pods** | With `istio_enabled: true`, istio-cni captures a pod only once a process in it runs. A pod whose first outgoing call to a STRICT port fails and exits before it is captured restarts in a loop and is never captured | Capture pods before they start (CNI chaining). Today each known case is worked around: SeaweedFS S3 accepts plain TCP for Tempo, and the chatbot layer's data-consistency Jobs wait for ztunnel in an init container | No |
 | **CPU pinning (NRI balloons) and tensor parallelism** | OpenShift AI cannot annotate the pods of an `LLMInferenceService`, so every model pod (`kserve.io/component=workload`) lands in the `model-balloon-tp1` balloon and gets the CPUs of one NUMA node. Only TP=1 models are supported | Pick the balloon by the model's TP size | No (TP>1 models run with too few CPUs) |
 | **NRI plugin sync** | If a CRI-O sync with the NRI plugin fails (`failed to synchronize plugin` in the CRI-O journal), the plugin gets no container events and new pods run unpinned. The installer restarts the plugin after it applies the node policy, which is when this happens; after a policy change of your own, restart it by hand: `oc delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons` | Detect a failed sync and restart the plugin | No |
