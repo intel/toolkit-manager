@@ -185,11 +185,10 @@
 # MetalLB elects at any given moment: every CP node always has a local
 # envoy. Survives CP failover, no hostname pinning, no cp[0] dance.
 #
-# nodeSelector keys on the standard control-plane label (empty string is
-# how kubespray / kubeadm stamp it) rather than the taint, because
-# operators can remove the taint; the label is the stable Kubernetes
-# control-plane marker. Toleration is kept for the case where the taint
-# is still in place.
+# Node affinity keys on the standard control-plane label existing (any
+# value) rather than the taint, because operators can remove the taint;
+# the label is the stable Kubernetes control-plane marker. Toleration is
+# kept for the case where the taint is still in place.
 #
 # OpenShift: no LoadBalancer (MetalLB is skipped). The OpenShift router already
 # owns :80/:443 on the nodes and forwards to Envoy through passthrough Routes
@@ -201,8 +200,15 @@
       controlplane_daemonset:
         envoyDaemonSet:
           pod:
-            nodeSelector:
-              node-role.kubernetes.io/control-plane: ""
+            # Label value differs by distro (kubeadm "", k3s/RKE2 "true"); null drops an older nodeSelector.
+            nodeSelector: null
+            affinity:
+              nodeAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  nodeSelectorTerms:
+                    - matchExpressions:
+                        - key: node-role.kubernetes.io/control-plane
+                          operator: Exists
             tolerations:
               - key: node-role.kubernetes.io/control-plane
                 operator: Exists
