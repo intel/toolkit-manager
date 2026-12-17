@@ -69,6 +69,12 @@ components:
     enabled: true
     depends_on: [fabric_sysctl]
 
+  # TDX support must be ready before the platform and solution workloads deploy.
+  - name: tdx
+    layer: infrastructure
+    enabled: "{{ tdx_enabled | default(false) | bool }}"
+    depends_on: [kubernetes]
+
   # Post-K8s fabric: BGP needs kubectl, validate needs the cluster up.
   - name: fabric_bgp
     layer: infrastructure
