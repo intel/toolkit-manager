@@ -4,6 +4,15 @@ kind: AuthenticationConfiguration
 {% if not __headlamp_trust | default(true) | bool %}
 jwt: []
 {% else %}
+{% if __headlamp_byo_render | default(false) | bool %}
+# With this file k3s drops its --anonymous-auth=false; allow health checks only (k8s 1.32+).
+anonymous:
+  enabled: true
+  conditions:
+    - path: /livez
+    - path: /readyz
+    - path: /healthz
+{% endif %}
 jwt:
   - issuer:
       url: "{{ __headlamp_issuer_url }}"
