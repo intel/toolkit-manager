@@ -59,6 +59,7 @@ gateway_request_timeout: "600s"           # Envoy's 15s default is too short for
 # Keycloak and the gateway always install; these switch the rest on or off.
 
 istio_enabled: true                       # Istio ambient mesh: mTLS between services
+# istio_platform: ""                      # Istio CNI platform (k3s, microk8s, gke…); empty: k3s detected
 observability_enabled: true               # Grafana, Prometheus, Loki, Tempo
 # observability_prometheus_retention: "30d"
 # observability_prometheus_storage_size: "50Gi"

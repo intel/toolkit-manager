@@ -69,13 +69,26 @@
       ansible.builtin.include_tasks: install_csr.yaml
       when: istio_enabled | default(true) | bool
 
+    - name: "istio | Nodes (CNI platform)"
+      kubernetes.core.k8s_info:
+        kind: Node
+      register: _istio_nodes
+      when: not istio_platform | default('', true)
+
     - name: "istio | Install Helm chart"
+      vars:
+        # k3s keeps CNI files under /var/lib/rancher/k3s; elsewhere the pods would silently skip the mesh.
+        _istio_k3s: >-
+          {{ _istio_nodes.resources | default([]) | map(attribute='metadata.annotations', default={})
+             | map('dict2items') | flatten | map(attribute='key') | select('match', 'k3s\.io/') | list | length > 0 }}
+        _istio_cni_platform: "{{ istio_platform | default('', true) or ('k3s' if _istio_k3s | bool else '') }}"
       kubernetes.core.helm:
         name: "{{ istio_helm_release_name }}"
         chart_ref: "{{ istio_helm_chart_directory }}"
         release_namespace: "{{ istio_namespace }}"
         create_namespace: true
         values_files: "{{ [istio_helm_default_values_file] }}"
+        values: "{{ {'global': {'platform': _istio_cni_platform}} if _istio_cni_platform else {} }}"
         dependency_update: true
         wait: "{{ helm_wait }}"
         timeout: "{{ istio_wait_timeout }}"
