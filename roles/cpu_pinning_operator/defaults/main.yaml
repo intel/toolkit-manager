@@ -50,3 +50,10 @@ cpu_pinning_operator_policy_retries: 30
 # The install refuses it by default: the plugin re-places running models without restarting
 # them. With true it goes ahead; redeploy the models afterwards.
 cpu_pinning_operator_allow_repin: false
+
+# failurePolicy of the webhook that pins model pods. Ignore (the chart's default): while the
+# operator is down, matched pods are admitted unpinned (into the reserved pool) and stay so
+# until recreated. Fail: they are not created at all until it is back; only the namespaces
+# in cpu_pinning_operator_namespaces are affected. The operator keeps the webhook on its
+# BalloonsClusterConfig's value (it rewrites the one Helm installs), so both are set.
+cpu_pinning_operator_webhook_failure_policy: "Ignore"

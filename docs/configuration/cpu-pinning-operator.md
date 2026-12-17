@@ -68,6 +68,7 @@ With `siblings` the reserved pool is the set of hyperthread siblings, all of the
 | `cpu_pinning_operator_namespaces` | `["llm-inference"]` | Namespaces the webhook watches |
 | `cpu_pinning_operator_pct_enabled` | `false` | Intel® Priority Core Turbo, see below |
 | `cpu_pinning_operator_allow_repin` | `false` | Change the CPU split (`nri_deployment_profile`, `nri_reserved_cpu_list`) while models are pinned; redeploy them afterwards |
+| `cpu_pinning_operator_webhook_failure_policy` | `Ignore` | `Fail`: no model pod starts while the operator is down, instead of starting unpinned (see Limitations) |
 | `cpu_pinning_operator_extra_values` | `{}` | Any other [chart value](https://github.com/intel/cpu-pinning-operator/blob/main/deploy/cpu-pinning-operator/values.yaml), merged last |
 
 For example, to refuse a model pod that does not fit instead of only warning about it:
@@ -109,6 +110,7 @@ cpu_pinning:cpu_free:per_numa
 
 - `model-manager` runs no placement pre-flight under this policy, so the operator's capacity check (`warn` by default) is the only one. A model-manager older than this policy logs `Invalid MM_CPU_POLICY='cpu-pinning-operator'` and deploys as `best-effort`; the webhook still pins the pod.
 - A pod created before a node is provisioned is admitted unpinned or denied (`enforcePinning`), so the install waits until `BalloonsClusterConfig/cluster` is `Ready`.
+- While the operator is down, its webhook lets model pods in unpinned (`failurePolicy: Ignore`). They run in the reserved pool, which with `siblings` is the hyperthread siblings of the models' cores, and nothing re-pins them when the operator is back: recreate them (`./model-manager deploy <name>` again, or delete the pods). Set `cpu_pinning_operator_webhook_failure_policy: Fail` to keep them from starting instead until the operator is back; that applies only to the namespaces in `cpu_pinning_operator_namespaces`.
 - `nri_reserved_cpu_list` keeps only its size: the operator chooses which CPUs.
 - On OpenShift, `BalloonsClusterConfig` shows `CPUManagerCompatible=Unknown`. The operator reads the kubelet configuration from the kubeadm `kube-system/kubelet-config` ConfigMap, which OpenShift does not have. The kubelet runs `cpuManagerPolicy: none` there too, so pinning is not affected.
 

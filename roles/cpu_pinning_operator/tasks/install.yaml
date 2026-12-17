@@ -57,6 +57,12 @@
 # The reserved pool as nri_deployment_profile / nri_reserved_cpu_list size it for
 # nri-balloons (counts from nri_cpu_balloons' compute_reserved_cpus_advanced.sh).
 # The operator takes a count, not CPU IDs, so a cpuset becomes its size.
+- name: "cpu_pinning_operator | Assert a known webhook failurePolicy"
+  ansible.builtin.assert:
+    that: cpu_pinning_operator_webhook_failure_policy in ['Ignore', 'Fail']
+    fail_msg: "cpu_pinning_operator_webhook_failure_policy='{{ cpu_pinning_operator_webhook_failure_policy }}': use Ignore or Fail."
+    quiet: true
+
 - name: "cpu_pinning_operator | Reserved CPUs from nri_deployment_profile"
   vars:
     _cpo_profile: "{{ nri_deployment_profile }}"
@@ -159,7 +165,9 @@
       {{ {'affinity': _platform_affinity | default({}),
           'balloonPinningPolicy': {'match': {'byContainerName': cpu_pinning_operator_containers},
                                    'namespaces': cpu_pinning_operator_namespaces},
-          'balloonsClusterConfig': {'balloon': _cpo_balloon},
+          'balloonsClusterConfig': {'balloon': _cpo_balloon,
+                                    'webhook': {'failurePolicy': cpu_pinning_operator_webhook_failure_policy}},
+          'webhook': {'mutatingWebhookConfiguration': {'failurePolicy': cpu_pinning_operator_webhook_failure_policy}},
           'grafanaDashboard': {'enabled': _cpo_observability},
           'nri-resource-policy-balloons': {'allowPCT': cpu_pinning_operator_pct_enabled | bool},
           'metrics': {'readers': _cpu_pinning_operator_metrics_readers if _cpo_observability else []}}

@@ -41,12 +41,14 @@
         tasks_from: remove-node.yaml
       when: rack_scale_enabled | default(false) | bool
 
+    # Under cpu-pinning-operator the operator deletes node.<name> itself.
     - name: "kubernetes | remove-node | Delete the removed node(s)' NRI balloon policies"
       ansible.builtin.include_role:
         name: nri_cpu_balloons
         tasks_from: node_policies.yaml
       vars:
         _nri_removed_nodes: "{{ _removed_nodes_list }}"
+      when: (kubernetes_cpu_policy | default('nri-balloons')) == 'nri-balloons'
 
     - name: "kubernetes | remove-node | Regenerate inventory from nodes.yaml"
       ansible.builtin.include_tasks: generate_hosts_from_nodes.yaml
