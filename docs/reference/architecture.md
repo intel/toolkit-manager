@@ -35,7 +35,7 @@ infrastructure  →  platform  →  inference  →  chatbot / agent-toolkit (opt
 | Layer | Components (in [configs/components.yaml](../../configs/components.yaml) unless noted) | Installed by |
 |---|---|---|
 | `infrastructure` | `kubernetes`, `storage`; `kata_containers` (`kata_containers_enabled`); rack-scale only (`rack_scale_enabled`): `fabric_inventory`, `fabric_netplan`, `fabric_sysctl`, `fabric_bgp`, `fabric_validate` | `install` of any layer |
-| `platform` | `node_feature_discovery`, `nri_cpu_balloons`, `intel_gpu_plugin`, `cert_manager`, `istio`, `metallb`, `metrics_server`, `gateway` (alias `envoy_gateway`), `postgresql`, `keycloak`, `object_store`, `seaweedfs`, `observability`, `headlamp`; opt-in: `keda`, `velero`; rack-scale: `nvidia_gpu_operator`, `gpu_observability` | `install` of `platform` or any layer above |
+| `platform` | `node_feature_discovery`, `nri_cpu_balloons` or `cpu_pinning_operator`, `intel_gpu_plugin`, `cert_manager`, `istio`, `metallb`, `metrics_server`, `gateway` (alias `envoy_gateway`), `postgresql`, `keycloak`, `object_store`, `seaweedfs`, `observability`, `headlamp`; opt-in: `keda`, `velero`; rack-scale: `nvidia_gpu_operator`, `gpu_observability` | `install` of `platform` or any layer above |
 | `inference` | from inference-toolkit's `components.yaml`: `keycloak_config`, `envoy_ai_gateway`, `kserve`, `litellm`, `langfuse`, `llm_services`, `vllm_sr` (opt-in) | `install inference`, or a layer above it |
 | `chatbot` | from chatbot-toolkit's `components.yaml` (the `app_*` roles) | `install chatbot`, after `init chatbot` |
 | `agent-toolkit` | from agent-toolkit's `components.yaml` | `install agent-toolkit`, after `init agent-toolkit` |
@@ -471,6 +471,7 @@ All roles follow the same pattern: `defaults/main.yaml` for config, `tasks/main.
 | `velero` | Cluster backups (opt-in, `velero_enabled`; needs snapshot-capable storage). |
 | `nvidia_gpu_operator`, `gpu_observability` | NVIDIA GPU nodes on rack-scale: the GPU Operator, DCGM metrics and dashboards. |
 | `nri_cpu_balloons` | NRI CPU-balloons plugin. Generates per-node `BalloonsPolicy` CRs based on NUMA topology. Enabled only when `kubernetes_cpu_policy=nri-balloons` and `kubernetes_accelerator=cpu` ([NRI CPU Balloons](../configuration/nri-cpu-balloons.md)). |
+| `cpu_pinning_operator` | [CPU Pinning Operator](https://github.com/intel/cpu-pinning-operator): the same balloons plugin, with per-node policies and an admission webhook that pins matched model pods. Enabled only when `kubernetes_cpu_policy=cpu-pinning-operator`, on any `kubernetes_accelerator`: it pins GPU pods too ([CPU Pinning Operator](../configuration/cpu-pinning-operator.md)). |
 | `ownership` | Library role: labels what each component creates and deletes it on teardown. |
 | `layer_checks` | Library role: deployment records, run classes and the checks before an install or teardown. |
 | `backup` | Library role used by `playbooks/backup.yaml`. |

@@ -12,7 +12,7 @@ Two terms used throughout:
 - **Balloon**: a named set of CPU cores. A container placed in a balloon runs only on those cores.
 
 > [!NOTE]
-> `kubernetes_cpu_policy: nri-balloons` is the default on CPU clusters (`kubernetes_accelerator: cpu`). With `kubelet-static` or `best-effort`, or on a GPU cluster, the components below are not deployed and models are scheduled without balloon pinning.
+> `kubernetes_cpu_policy: nri-balloons` is the default on CPU clusters (`kubernetes_accelerator: cpu`). With `cpu-pinning-operator` ([its own guide](cpu-pinning-operator.md)), `kubelet-static` or `best-effort`, or on a GPU cluster, the components below are not deployed and models are scheduled without balloon pinning.
 
 ---
 
@@ -127,7 +127,9 @@ Reserved CPUs are sized from `nri_deployment_profile`:
 
 The chosen total is spread evenly across the node's NUMA domains and
 balanced between physical cores and their hyperthread siblings, so the
-resulting cpuset stays NUMA-local.
+resulting cpuset stays NUMA-local. Each NUMA domain gets the same share, so
+the total is rounded up to a multiple of the NUMA count: on a 6-NUMA node
+`minimal`, `observability` and `full` reserve 12, 18 and 24 CPUs.
 
 These totals size the **infrastructure footprint** (control-plane, gateway,
 observability, storage pods) — they are **not** a function of the machine's

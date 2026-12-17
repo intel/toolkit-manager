@@ -8,7 +8,7 @@
 # is not copied to a node.
 #
 # A heuristic, not the kube-scheduler: it models node selectors, required node
-# affinity, taints, required pod anti-affinity, topologySpreadConstraints
+# affinity (from the owner's pod template where there is one), taints, required pod anti-affinity, topologySpreadConstraints
 # (DoNotSchedule) and node-bound volumes. Capacity is a greedy best-fit
 # bin-pack, most constrained pod first, so it can refuse a removal another
 # order would fit: a false refusal costs a retry, a false pass an outage.
@@ -208,6 +208,16 @@ def main():
     pods = kubectl_json("pods", "-A")
     pvcs = kubectl_json("pvc", "-A")
     pvs = kubectl_json("pv")
+    # A pod's node affinity as its workload asked for it, not as admission left it: the CPU
+    # Pinning Operator's webhook pins each pod to the node it reserved cores on (a required
+    # kubernetes.io/hostname term), which would make every pinned model look node-bound.
+    template_affinity = {
+        (o["metadata"]["namespace"], kind, o["metadata"]["name"]):
+            (((o.get("spec") or {}).get("template") or {}).get("spec") or {}).get("affinity") or {}
+        for kind, objs in (("ReplicaSet", kubectl_json("replicasets", "-A")),
+                           ("StatefulSet", kubectl_json("statefulsets", "-A")))
+        for o in objs
+    }
 
     node_by_name = {n["metadata"]["name"]: n for n in nodes}
     remaining_names = [n for n in node_by_name if n not in target_nodes]
@@ -230,9 +240,18 @@ def main():
     evicted = [p for p in pods if p.get("spec", {}).get("nodeName") in target_nodes and is_workload_pod(p)
                and not is_replaced(p) and p["metadata"].get("ownerReferences")]
 
+    def node_affinity(pod):
+        """The owner's template affinity when the pod has a ReplicaSet or StatefulSet owner we know."""
+        ns = pod["metadata"]["namespace"]
+        for o in pod["metadata"].get("ownerReferences") or []:
+            key = (ns, o.get("kind"), o.get("name"))
+            if key in template_affinity:
+                return template_affinity[key].get("nodeAffinity") or {}
+        return ((pod["spec"].get("affinity") or {}).get("nodeAffinity")) or {}
+
     def capability_nodes(pod):
         sel = pod["spec"].get("nodeSelector") or {}
-        aff = ((pod["spec"].get("affinity") or {}).get("nodeAffinity")) or {}
+        aff = node_affinity(pod)
         tol = pod["spec"].get("tolerations") or []
         ext = [r for r in pod_requests(pod) if r not in UNIVERSAL_RESOURCES]
         out = []

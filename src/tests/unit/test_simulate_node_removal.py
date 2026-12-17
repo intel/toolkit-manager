@@ -55,7 +55,7 @@ def pod(name, node_name, cpu="1", memory="1Gi", ns="default", owner=("ReplicaSet
 
 def simulate(monkeypatch, capsys, cluster, *args):
     """Run the script's entry point against `cluster`; return (rc, stdout lines)."""
-    data = {"nodes": [], "pods": [], "pvc": [], "pv": [], **cluster}
+    data = {"nodes": [], "pods": [], "pvc": [], "pv": [], "replicasets": [], "statefulsets": [], **cluster}
     monkeypatch.setattr(sim, "kubectl_json", lambda kind, *_: data[kind])
     monkeypatch.setattr(sim.sys, "argv", ["simulate_node_removal.py", *args])
     rc = sim.run()
@@ -240,6 +240,46 @@ def test_required_node_affinity(monkeypatch, capsys):
         "nodes": [node("w1", labels={"zone": "z1"}), node("w2", labels={"zone": "z2"})],
         "pods": [pod("p", "w1", affinity=affinity)],
     }
+    rc, out = simulate(monkeypatch, capsys, cluster, "w1")
+    assert rc == 1 and findings(out, "last-capable-node")
+
+
+def _hostname_in(node_name):
+    return {"nodeAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": {"nodeSelectorTerms": [
+        {"matchExpressions": [{"key": "kubernetes.io/hostname", "operator": "In", "values": [node_name]}]}]}}}
+
+
+def _replicaset(name, affinity=None, ns="default"):
+    spec = {"affinity": affinity} if affinity else {}
+    return {"metadata": {"name": name, "namespace": ns}, "spec": {"template": {"spec": spec}}}
+
+
+def test_admission_added_hostname_affinity_is_ignored(monkeypatch, capsys):
+    # The CPU Pinning Operator's webhook pins the pod to its node; its ReplicaSet's template does not.
+    cluster = {
+        "nodes": [node("w1"), node("w2")],
+        "pods": [pod("model", "w1", affinity=_hostname_in("w1"))],
+        "replicasets": [_replicaset("app-rs")],
+    }
+    rc, out = simulate(monkeypatch, capsys, cluster, "w1")
+    assert rc == 0 and not out
+
+
+def test_template_affinity_still_applies(monkeypatch, capsys):
+    # A node affinity the workload itself asked for is kept.
+    affinity = {"nodeAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": {"nodeSelectorTerms": [
+        {"matchExpressions": [{"key": "zone", "operator": "In", "values": ["z1"]}]}]}}}
+    cluster = {
+        "nodes": [node("w1", labels={"zone": "z1"}), node("w2", labels={"zone": "z2"})],
+        "pods": [pod("p", "w1", affinity=_hostname_in("w1"))],
+        "replicasets": [_replicaset("app-rs", affinity)],
+    }
+    rc, out = simulate(monkeypatch, capsys, cluster, "w1")
+    assert rc == 1 and findings(out, "last-capable-node")
+
+
+def test_pod_affinity_is_used_without_a_known_owner(monkeypatch, capsys):
+    cluster = {"nodes": [node("w1"), node("w2")], "pods": [pod("p", "w1", affinity=_hostname_in("w1"))]}
     rc, out = simulate(monkeypatch, capsys, cluster, "w1")
     assert rc == 1 and findings(out, "last-capable-node")
 

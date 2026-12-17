@@ -203,3 +203,23 @@ def test_template_defaults_turn_on_headlamp_and_envoy_gateway_upgrade():
     assert defaults["headlamp_enabled"] is True
     assert defaults["envoy_gateway_upgrade"] is True
     assert "llm_services_deploy_models" not in defaults
+
+
+def test_cpu_pinning_operator_is_platform_after_cert_manager_and_observability():
+    order = resolve_registry("platform", "install")
+    assert order.index("cert_manager") < order.index("cpu_pinning_operator")
+    assert order.index("observability") < order.index("cpu_pinning_operator")
+    assert "cpu_pinning_operator" not in resolve_registry("inference", "teardown")
+
+
+@pytest.mark.parametrize("variables, nri, operator", [
+    ({}, True, False),
+    ({"kubernetes_cpu_policy": "cpu-pinning-operator"}, False, True),
+    ({"kubernetes_cpu_policy": "cpu-pinning-operator", "kubernetes_accelerator": "xpu"}, False, True),
+    ({"kubernetes_accelerator": "xpu"}, False, False),
+    ({"kubernetes_cpu_policy": "best-effort"}, False, False),
+])
+def test_cpu_policy_picks_one_balloons_installer(variables, nri, operator):
+    def on(name):
+        return _jinja().from_string(_component(name)["enabled"]).render(**variables) == "True"
+    assert (on("nri_cpu_balloons"), on("cpu_pinning_operator")) == (nri, operator)

@@ -1,0 +1,57 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# The balloons plugin reports on each per-node BalloonsPolicy whether it took it
+# (status.nodes.<node>: Success or Failure, for which generation, and why).
+# BalloonsClusterConfig turns Ready as soon as the operator has written the
+# policies, even when the plugin rejected one and kept its bootstrap config
+# (reserved = CPU 0): with PCT, for example, on a node that has the SST interface
+# but no SST-TF.
+#
+# cpu_pinning_operator_policy_nodes (optional, e.g. from add-node): nodes that must each have
+# a node.<name> policy the plugin applied; one not created yet counts as not applied.
+- name: "cpu_pinning_operator | Check that the plugin applied each node's policy"
+  vars:
+    _cpo_node_policies: >-
+      {{ _cpo_policies.resources | default([])
+         | selectattr('metadata.name', 'match', '^node\.') | list }}
+    _cpo_not_applied: >-
+      {%- set bad = [] -%}
+      {%- set have = _cpo_node_policies | map(attribute='metadata.name') | list -%}
+      {%- for n in cpu_pinning_operator_policy_nodes | default([]) if ('node.' ~ n) not in have -%}
+        {%- set _ = bad.append(n ~ ': no BalloonsPolicy yet') -%}
+      {%- endfor -%}
+      {%- for p in _cpo_node_policies -%}
+        {%- set node = p.metadata.name[5:] -%}
+        {%- set n = ((p.status | default({})).nodes | default({}))[node] | default({}) -%}
+        {%- if n.status | default('') != 'Success'
+              or (n.generation | default(0) | int) != (p.metadata.generation | int) -%}
+          {%- set _ = bad.append(node ~ ': ' ~ (n.status | default('no status yet'))
+                                 ~ ((' (' ~ n.errors ~ ')') if n.errors | default('') else '')) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ bad }}
+  block:
+    - name: "cpu_pinning_operator | Read the per-node BalloonsPolicies"
+      kubernetes.core.k8s_info:
+        api_version: config.nri/v1alpha1
+        kind: BalloonsPolicy
+        namespace: "{{ cpu_pinning_operator_namespace }}"
+      register: _cpo_policies
+      until: _cpo_node_policies | length > 0 and _cpo_not_applied | length == 0
+      retries: "{{ cpu_pinning_operator_policy_retries }}"
+      delay: 10
+      failed_when: false
+
+    - name: "cpu_pinning_operator | Assert the plugin applied every node's policy"
+      ansible.builtin.assert:
+        that:
+          - _cpo_node_policies | length > 0
+          - _cpo_not_applied | length == 0
+        fail_msg: >-
+          The balloons plugin has not applied the operator's policy on
+          {{ _cpo_not_applied | join('; ') if _cpo_not_applied else 'any node (no node.* BalloonsPolicy)' }}.
+          Its log says why: kubectl logs -n {{ cpu_pinning_operator_namespace }}
+          ds/nri-resource-policy-balloons | grep 'config update failed'. With PCT on,
+          check that the CPU supports SST-TF, or set cpu_pinning_operator_pct_enabled: false.
+        success_msg: "The balloons plugin applied the policy on {{ _cpo_node_policies | length }} node(s)"

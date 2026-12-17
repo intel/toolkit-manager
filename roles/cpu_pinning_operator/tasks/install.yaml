@@ -1,0 +1,238 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# =============================================================================
+# CPU Pinning Operator — Install (chart from Intel's Helm repository)
+# =============================================================================
+
+# Two balloons plugins on one node fight over the same cpusets.
+- name: "cpu_pinning_operator | Look for the nri_cpu_balloons plugin"
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: DaemonSet
+    name: nri-resource-policy-balloons
+    namespace: kube-system
+  register: _cpo_nri_ds
+
+- name: "cpu_pinning_operator | Assert nri_cpu_balloons is not installed"
+  ansible.builtin.assert:
+    that: _cpo_nri_ds.resources | length == 0
+    fail_msg: >-
+      The nri_cpu_balloons plugin still runs in kube-system. Undeploy the models, set
+      kubernetes_cpu_policy back to nri-balloons and run
+      `./toolkit_manager.sh teardown nri_cpu_balloons`, then set it to cpu-pinning-operator again.
+    quiet: true
+
+# Not in the mesh: the API server calls the webhook directly. Privileged: the
+# bundled balloons plugin mounts hostPath.
+- name: "cpu_pinning_operator | Namespace"
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ cpu_pinning_operator_namespace }}"
+        labels: >-
+          {{ {'pod-security.kubernetes.io/enforce': 'privileged',
+              'pod-security.kubernetes.io/audit': 'privileged',
+              'pod-security.kubernetes.io/warn': 'privileged'}
+             if enforce_pss | default(false) | bool else {} }}
+
+- name: "cpu_pinning_operator | Add the Helm repository"
+  kubernetes.core.helm_repository:
+    name: "{{ cpu_pinning_operator_chart_repo_name }}"
+    repo_url: "{{ cpu_pinning_operator_chart_repo_url }}"
+    state: present
+    force_update: true
+  environment:
+    HTTP_PROXY: "{{ http_proxy | default('') }}"
+    HTTPS_PROXY: "{{ https_proxy | default('') }}"
+    NO_PROXY: "{{ no_proxy | default('') }}"
+  register: _cpo_repo
+  until: _cpo_repo is succeeded
+  retries: "{{ helm_retries }}"
+  delay: 15
+
+# The reserved pool as nri_deployment_profile / nri_reserved_cpu_list size it for
+# nri-balloons (counts from nri_cpu_balloons' compute_reserved_cpus_advanced.sh).
+# The operator takes a count, not CPU IDs, so a cpuset becomes its size.
+- name: "cpu_pinning_operator | Assert a known webhook failurePolicy"
+  ansible.builtin.assert:
+    that: cpu_pinning_operator_webhook_failure_policy in ['Ignore', 'Fail']
+    fail_msg: "cpu_pinning_operator_webhook_failure_policy='{{ cpu_pinning_operator_webhook_failure_policy }}': use Ignore or Fail."
+    quiet: true
+
+- name: "cpu_pinning_operator | Reserved CPUs from nri_deployment_profile"
+  vars:
+    _cpo_profile: "{{ nri_deployment_profile }}"
+    _cpo_list: "{{ nri_reserved_cpu_list | trim }}"
+    _cpo_counts: {minimal: 8, standard: 12, observability: 16, full: 20}
+    _cpo_list_count: >-
+      {%- set ns = namespace(total=0) -%}
+      {%- for part in _cpo_list.split(',') if part -%}
+        {%- set ends = part.split('-') -%}
+        {%- set ns.total = ns.total + (ends[-1] | int) - (ends[0] | int) + 1 -%}
+      {%- endfor -%}
+      {{ ns.total }}
+  block:
+    - name: "cpu_pinning_operator | Assert a known profile"
+      ansible.builtin.assert:
+        that: (_cpo_list | length > 0) or _cpo_profile in ['siblings'] + (_cpo_counts.keys() | list)
+        fail_msg: "nri_deployment_profile='{{ _cpo_profile }}': use siblings, minimal, standard, observability or full."
+        quiet: true
+
+    # The count below takes the list on trust (`| int` makes any typo a number), so check its form first.
+    - name: "cpu_pinning_operator | Assert nri_reserved_cpu_list is a cpuset"
+      vars:
+        _cpo_bad_ranges: >-
+          {%- set bad = [] -%}
+          {%- for part in _cpo_list.split(',') if '-' in part -%}
+            {%- set ends = part.split('-') | map('int') | list -%}
+            {%- if ends[0] > ends[-1] -%}{%- set _ = bad.append(part) -%}{%- endif -%}
+          {%- endfor -%}
+          {{ bad }}
+      ansible.builtin.assert:
+        that:
+          - _cpo_list is match('^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$')
+          - _cpo_bad_ranges | length == 0
+        fail_msg: >-
+          nri_reserved_cpu_list='{{ _cpo_list }}' is not a cpuset such as 0-3,64-67
+          (comma-separated CPU IDs or low-high ranges).
+        quiet: true
+      when: _cpo_list | length > 0
+
+    - name: "cpu_pinning_operator | Balloon settings"
+      ansible.builtin.set_fact:
+        _cpo_balloon: >-
+          {{ {'cpuAllocation': 'physical-cores', 'htSiblingPolicy': 'reserved'}
+             if not _cpo_list and _cpo_profile == 'siblings'
+             else {'cpuAllocation': 'hyperthreads',
+                   'reserved': {'cpus': (_cpo_list_count | int) if _cpo_list else _cpo_counts[_cpo_profile]}} }}
+
+# Changing how the CPUs are split (physical cores or hyperthreads, the sibling policy, the
+# reserved size) re-places the models already pinned: the plugin moves them onto the new
+# layout, often onto fewer physical cores, without restarting them (their vLLM thread
+# binding goes stale) and the operator only reports a Drifted event. Refuse while models
+# run; undeploying them first, or cpu_pinning_operator_allow_repin, lets it through.
+- name: "cpu_pinning_operator | Read the CPU split in use"
+  kubernetes.core.k8s_info:
+    api_version: cpu-pinning-operator.intel.com/v1alpha1
+    kind: "{{ item }}"
+  loop: [BalloonsClusterConfig, BalloonPinningPolicy]
+  register: _cpo_live
+
+- name: "cpu_pinning_operator | Refuse to change the CPU split under running models"
+  vars:
+    _cpo_live_bcc: "{{ (_cpo_live.results[0].resources | default([]) | selectattr('metadata.name', 'eq', 'cluster') | list | first | default({})).spec | default({}) }}"
+    _cpo_bound: "{{ _cpo_live.results[1].resources | default([]) | map(attribute='status') | map('default', {}) | map(attribute='boundPodsTotal') | map('default', 0) | map('int') | sum }}"
+    _cpo_split: >-
+      {%- set ns = namespace(out=[]) -%}
+      {%- for b in [_cpo_balloon, (_cpo_live_bcc.balloon | default({}))] -%}
+        {%- set sib = b.htSiblingPolicy | default('exclude') -%}
+        {%- set ns.out = ns.out + [[b.cpuAllocation | default(''), sib,
+                                    '' if sib == 'reserved' else ((b.reserved | default({})).cpus | default(''))]] -%}
+      {%- endfor -%}
+      {{ ns.out }}
+  ansible.builtin.assert:
+    that: >-
+      not _cpo_live_bcc or _cpo_split[0] == _cpo_split[1] or (_cpo_bound | int) == 0
+      or cpu_pinning_operator_allow_repin | bool
+    fail_msg: >-
+      This install changes how the operator splits the CPUs (cpuAllocation / htSiblingPolicy /
+      reserved: {{ _cpo_split[1] | join(' / ') }} -> {{ _cpo_split[0] | join(' / ') }}) while
+      {{ _cpo_bound }} pinned pod(s) run. The plugin would move them onto the new layout without
+      restarting them. Undeploy the models (`./model-manager undeploy <name>`), re-run the
+      install, then deploy them again; or set cpu_pinning_operator_allow_repin: true to change it
+      anyway, and redeploy the models afterwards.
+    quiet: true
+
+- name: "cpu_pinning_operator | Apply the CRDs of chart {{ cpu_pinning_operator_version }}"
+  ansible.builtin.include_tasks: crds.yaml
+
+- name: "cpu_pinning_operator | Install via Helm"
+  vars:
+    _cpo_observability: "{{ observability_enabled | default(true) | bool }}"
+  kubernetes.core.helm:
+    name: "{{ cpu_pinning_operator_release }}"
+    chart_ref: "{{ cpu_pinning_operator_chart_repo_name }}/{{ cpu_pinning_operator_chart }}"
+    chart_version: "{{ cpu_pinning_operator_version }}"
+    release_namespace: "{{ cpu_pinning_operator_namespace }}"
+    create_namespace: false
+    wait: "{{ helm_wait }}"
+    timeout: "{{ helm_timeout }}"
+    values: >-
+      {{ {'affinity': _platform_affinity | default({}),
+          'balloonPinningPolicy': {'match': {'byContainerName': cpu_pinning_operator_containers},
+                                   'namespaces': cpu_pinning_operator_namespaces},
+          'balloonsClusterConfig': {'balloon': _cpo_balloon,
+                                    'webhook': {'failurePolicy': cpu_pinning_operator_webhook_failure_policy}},
+          'webhook': {'mutatingWebhookConfiguration': {'failurePolicy': cpu_pinning_operator_webhook_failure_policy}},
+          'grafanaDashboard': {'enabled': _cpo_observability},
+          'nri-resource-policy-balloons': {'allowPCT': cpu_pinning_operator_pct_enabled | bool},
+          'metrics': {'readers': _cpu_pinning_operator_metrics_readers if _cpo_observability else []}}
+         | combine(_cpu_pinning_operator_platform_values, cpu_pinning_operator_extra_values, recursive=true) }}
+  register: _cpo_helm
+  until: _cpo_helm is succeeded
+  retries: "{{ helm_retries }}"
+  delay: 15
+
+# Until then the webhook admits model pods unpinned (or denies them).
+- name: "cpu_pinning_operator | Wait until a node is provisioned"
+  kubernetes.core.k8s_info:
+    api_version: cpu-pinning-operator.intel.com/v1alpha1
+    kind: BalloonsClusterConfig
+    name: cluster
+  register: _cpo_bcc
+  until: >-
+    _cpo_bcc.resources | length > 0
+    and (_cpo_bcc.resources[0].status.conditions | default([])
+         | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True') | list | length > 0)
+  retries: 60
+  delay: 10
+
+# A running plugin doesn't fully apply a changed BalloonsPolicy: it keeps routing by
+# the old one and keeps allocations leaked by failed CreateContainer calls, and may
+# repin running models across NUMA nodes. After an upgrade that changed anything,
+# restart it once the operator has written the new config.
+- name: "cpu_pinning_operator | Restart the balloons plugin after an upgrade"
+  when: _cpo_helm is changed and (_cpo_helm.status.revision | default(1) | int) > 1
+  block:
+    - name: "cpu_pinning_operator | Wait until the operator has applied the new config"
+      kubernetes.core.k8s_info:
+        api_version: cpu-pinning-operator.intel.com/v1alpha1
+        kind: BalloonsClusterConfig
+        name: cluster
+      register: _cpo_bcc_applied
+      until: >-
+        _cpo_bcc_applied.resources | length > 0
+        and (_cpo_bcc_applied.resources[0].status.observedGeneration | default(0))
+            == _cpo_bcc_applied.resources[0].metadata.generation
+      retries: 30
+      delay: 5
+
+    - name: "cpu_pinning_operator | Restart the balloons plugin"
+      kubernetes.core.k8s:
+        state: patched
+        api_version: apps/v1
+        kind: DaemonSet
+        name: nri-resource-policy-balloons
+        namespace: "{{ cpu_pinning_operator_namespace }}"
+        definition:
+          spec:
+            template:
+              metadata:
+                annotations:
+                  kubectl.kubernetes.io/restartedAt: "{{ now(utc=true).isoformat() }}"
+        wait: true
+        wait_timeout: 300
+
+- name: "cpu_pinning_operator | Check that the plugin accepted each node's policy"
+  ansible.builtin.include_tasks: node_policies.yaml
+
+- name: "cpu_pinning_operator | Install complete"
+  ansible.builtin.debug:
+    msg: >-
+      CPU Pinning Operator {{ cpu_pinning_operator_version }} in {{ cpu_pinning_operator_namespace }}:
+      pins containers {{ cpu_pinning_operator_containers | join(', ') }} in
+      {{ cpu_pinning_operator_namespaces | join(', ') }}.

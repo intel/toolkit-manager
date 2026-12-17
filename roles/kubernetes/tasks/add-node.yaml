@@ -143,6 +143,18 @@
         tasks_from: add-node.yaml
       when: rack_scale_enabled | default(false) | bool
 
+    # The balloons plugin DaemonSet does not tolerate the pending taint, so it starts on the
+    # new node(s) only now; wait until it has applied the operator's node.<name> policy.
+    # The webhook holds matched pods in Init until then, so a plugin that never comes up
+    # would otherwise leave models waiting behind a successful add-node.
+    - name: "kubernetes | add-node | CPU Pinning Operator policy for new node(s)"
+      ansible.builtin.include_role:
+        name: cpu_pinning_operator
+        tasks_from: node_policies.yaml
+      vars:
+        cpu_pinning_operator_policy_nodes: "{{ _added_nodes_list }}"
+      when: (kubernetes_cpu_policy | default('nri-balloons')) == 'cpu-pinning-operator'
+
     - name: "kubernetes | add-node | New node(s) ready"
       ansible.builtin.debug:
         msg: "Added and Ready: {{ _added_nodes_list | join(', ') }}"

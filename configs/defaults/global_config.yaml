@@ -100,7 +100,7 @@ seaweedfs_volume_storage_size: "10Gi"
 
 node_topology_enabled: true               # platform pods on control-plane nodes, inference on workers (soft)
 enforce_pss: true                         # Pod Security labels on every namespace the installer creates
-kubernetes_cpu_policy: "nri-balloons"     # keep: model-manager and inference need NRI CPU pinning
+kubernetes_cpu_policy: "nri-balloons"     # or cpu-pinning-operator (docs/configuration/cpu-pinning-operator.md), kubelet-static, best-effort
 kubernetes_accelerator: "cpu"             # cpu: the kubelet CPU/NUMA tuning for Xeon
 rack_scale_enabled: false                 # rack-scale fabric; needs env/<name>/rack-profile.yaml
 envoy_gateway_upgrade: true               # Envoy Gateway 1.10.0 with ListenerSets; false: 1.7.5. Never downgrades
