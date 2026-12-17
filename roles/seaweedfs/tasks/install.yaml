@@ -2,7 +2,7 @@
 # =============================================================================
 # SeaweedFS — Install
 # Deploys SeaweedFS and wires up the object_store_* interface vars so that
-# consumer roles (Loki, Tempo, …) never reference seaweedfs_* directly.
+# consumer roles (Loki, Langfuse, …) never reference seaweedfs_* directly.
 #
 # Values mirror erag's app_edp seaweedfs-values.yaml.j2 minus the EDP-only
 # parts (filer webhook, admin UI). This instance is independent of erag's.

@@ -20,7 +20,7 @@ The platform brings together:
 - Persistent model storage (local-path, NFS, Ceph, NetApp ONTAP, or your own CSI driver)
 - NUMA-aware CPU optimization via NRI CPU Balloons
 - Retrieval-augmented generation (RAG) services (Intel® Chatbot Toolkit — opt-in) and agent services (Intel® Agent Toolkit — opt-in)
-- Metrics, logs, traces, and LLM observability (Prometheus, Grafana, Loki, Tempo, Langfuse)
+- Metrics, logs, and LLM observability (Prometheus, Grafana, Loki, Langfuse)
 
 ---
 
@@ -74,7 +74,7 @@ Each named environment under `env/<name>/` has its own config, inventory, kubeco
 
 ### Built-in operations
 
-Prometheus, Grafana, Loki, Tempo and OpenTelemetry provide infrastructure and AI-workload visibility, and Langfuse traces LLM calls when LiteLLM is on. Grafana dashboards and data sources come pre-configured.
+Prometheus, Grafana, Loki and OpenTelemetry provide infrastructure and AI-workload visibility, and Langfuse traces LLM calls when LiteLLM is on. Grafana dashboards and data sources come pre-configured.
 
 ---
 
@@ -121,8 +121,8 @@ github.com/intel/toolkit-manager            <- start here; run all commands from
 | 6 | **Envoy Gateway** | Kubernetes Gateway API — HTTPS ingress, TLS termination, JWT auth |
 | 7 | **PostgreSQL (CNPG)** | Managed database for Keycloak, LiteLLM, Langfuse |
 | 8 | **Keycloak** | OIDC/OAuth2 identity provider — single sign-on, roles, and the tokens API clients send |
-| 9 | **SeaweedFS** | S3-compatible object store for logs (Loki), traces (Tempo) and Langfuse |
-| 10 | **Observability** | Prometheus + Grafana + Loki + Tempo + OpenTelemetry + Prometheus Adapter |
+| 9 | **SeaweedFS** | S3-compatible object store for logs (Loki) and Langfuse |
+| 10 | **Observability** | Prometheus + Grafana + Loki + OpenTelemetry + Prometheus Adapter |
 | 11 | **Envoy AI Gateway** | AI-aware routing — token-based load balancing, model-level rate limiting |
 | 12 | **KServe** | Model serving platform — InferenceService & LLMInferenceService CRDs |
 | 13 | **LiteLLM** | OpenAI-compatible proxy — virtual keys with budgets (with `auth_type: litellm_vkey`, or `litellm_enabled: true`) |

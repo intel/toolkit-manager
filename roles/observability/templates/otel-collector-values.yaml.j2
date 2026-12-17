@@ -1,11 +1,8 @@
 # =============================================================================
 # OpenTelemetry Collector — Helm values (DaemonSet mode)
 #
-# Runs on every node and does two things:
-#   1. Tails pod logs from /var/log/pods and forwards to Loki
-#   2. Receives OTLP traces (gRPC :4317, HTTP :4318) and forwards to Tempo
-#
-# All services in all namespaces can push traces/logs to this collector at:
+# Runs on every node, tails pod logs from /var/log/pods and forwards them to
+# Loki. Services in any namespace can also push OTLP logs to it at:
 #   OTLP gRPC: {{ observability_otel_grpc_endpoint }}
 #   OTLP HTTP: {{ observability_otel_http_endpoint }}
 # =============================================================================
@@ -13,7 +10,7 @@
 mode: daemonset
 
 # In DaemonSet mode the chart does not create a ClusterIP Service by default.
-# Explicitly enable it so instrumented pods (e.g. vLLM) can push OTLP traces
+# Explicitly enable it so instrumented pods can push OTLP logs
 # via a stable DNS name: opentelemetry-collector.<namespace>.svc.cluster.local
 service:
   enabled: true
@@ -85,7 +82,7 @@ extraVolumeMounts:
 config:
   # ── Receivers ───────────────────────────────────────────────────────────────
   receivers:
-    # OTLP — instrumented services push traces and logs here
+    # OTLP — instrumented services push logs here
     otlp:
       protocols:
         grpc:
@@ -161,12 +158,6 @@ config:
       tls:
         insecure: true
 
-    # Tempo — receives traces via OTLP gRPC
-    otlp/tempo:
-      endpoint: "{{ observability_tempo_otlp_url }}"
-      tls:
-        insecure: true
-
     debug:
       verbosity: basic
 
@@ -187,12 +178,6 @@ config:
         receivers: [filelog, otlp]
         processors: [memory_limiter, k8sattributes, resourcedetection, batch]
         exporters: [otlphttp/loki]
-
-      # Traces: OTLP traces → Tempo
-      traces:
-        receivers: [otlp]
-        processors: [memory_limiter, k8sattributes, resourcedetection, batch]
-        exporters: [otlp/tempo]
 
 serviceMonitor:
   enabled: true

@@ -74,7 +74,7 @@ Edit the file when one of these is true:
 | `auth_type` | `jwt` | The credential API clients send: a Keycloak token (`jwt`) or a LiteLLM key (`litellm_vkey`). Set in `env/<name>/config.inference.yaml` — see [API authentication](#api-authentication) |
 | `storage_backend` | `local-path` | Where persistent data lives — see [Storage](#storage) |
 | `gateway_tls_mode` | `selfsigned` | Generate a certificate, or bring your own — see [TLS](#tls) |
-| `observability_enabled` | `true` | Deploy the monitoring stack: Grafana, Prometheus, Loki, Tempo |
+| `observability_enabled` | `true` | Deploy the monitoring stack: Grafana, Prometheus, Loki |
 | `headlamp_enabled` | `true` | The Kubernetes cluster dashboard (Headlamp) — see [Headlamp](headlamp.md) |
 | `velero_enabled` | `false` | Deploy the backup mechanism (Velero). Needs `storage_backend: nfs` or `ceph`; `run_backup.sh` backs up and restores a layer with it (see [Upgrade a Layer](../deployment/upgrade.md#backup-and-restore)) |
 
@@ -163,7 +163,7 @@ is left as it is (or commented out).
 | `gateway_tls_ca_file` | `custom` only, optional: the private CA that signed your certificate |
 | `gateway_request_timeout` | Max time the gateway waits for a model response before timing out. Default `600s` (Envoy's own 15 s is too short for model responses) |
 | `istio_enabled` | Istio ambient service mesh: encrypted (mTLS) traffic between services. Default `true` |
-| `observability_enabled` | Whether the full monitoring stack (Prometheus/Grafana/Loki/Tempo) is deployed. Default `true` |
+| `observability_enabled` | Whether the full monitoring stack (Prometheus/Grafana/Loki) is deployed. Default `true` |
 | `observability_prometheus_retention`, `observability_prometheus_storage_size` | How long Prometheus keeps metrics (default `30d`) and its disk size (default `50Gi`) |
 | `metrics_server_enabled` | Node and pod CPU/memory figures (`kubectl top`, Headlamp). Default `true`; skipped if the cluster already has one |
 | `headlamp_enabled` | Headlamp, the Kubernetes web UI, with Keycloak sign-in. Default `true`. Skipped on OpenShift, and on a BYO cluster in `apiserver` mode until `headlamp_byo_apiserver_trusted: true`. In path mode the bare domain redirects to it — see [Headlamp](headlamp.md) |
@@ -172,7 +172,7 @@ is left as it is (or commented out).
 | `kata_containers_enabled`, `kata_runtime` | Kata Containers microVM runtime for the Agent Toolkit sandbox. Default `false`; runtime `kata-fc` (Firecracker, default), `kata-qemu` or `both` — see [Kata Containers](#kata-containers) |
 | `storage_backend` | Where persistent data lives: `local-path` (default), `nfs`, `ceph`, `netapp-trident` or `custom`. Must be shared storage for multi-node — see [Storage](#storage) |
 | `storage_custom_storageclass`, `storage_custom_rwx` | `custom` only: the StorageClass to use (required), and `false` for a class several nodes cannot share (default `true`) |
-| `object_store_backend` | S3 store for Loki, Tempo and Langfuse data: `seaweedfs` (default) or `external` — see [Object store](#object-store) |
+| `object_store_backend` | S3 store for Loki and Langfuse data: `seaweedfs` (default) or `external` — see [Object store](#object-store) |
 | `seaweedfs_volume_storage_size` | Size of the SeaweedFS data volume. Default `10Gi`; fixed after the first install |
 | `auth_type` | API authentication: `jwt` (default; Agent Toolkit: `litellm_vkey`). Leave it commented here: a value in this file overrides every layer's choice — see [API authentication](#api-authentication) |
 | `keycloak_platform_bootstrap_admin_mfa` | `true`: the platform admin must set up a one-time-password app at first sign-in. Default `false` |
@@ -421,7 +421,7 @@ A failed check stops the install and lists the IDs you could skip.
 
 ## Object store
 
-The S3-compatible store for Loki logs, Tempo traces and Langfuse files. The platform deploys its
+The S3-compatible store for Loki logs and Langfuse files. The platform deploys its
 own SeaweedFS for it (release `telemetry` in the `monitoring` namespace), separate from the
 SeaweedFS that the Intel® Chatbot Toolkit installs.
 
@@ -430,7 +430,7 @@ object_store_backend: "seaweedfs"          # seaweedfs | external
 seaweedfs_volume_storage_size: "10Gi"      # data volume; fixed after the first install
 ```
 
-With `external`, nothing is installed and Loki and Tempo use your store. Set its address and
+With `external`, nothing is installed and Loki uses your store. Set its address and
 keys in `global_config.yaml`; the install stops if one is empty:
 
 ```yaml
@@ -438,8 +438,6 @@ object_store_backend: "external"
 object_store_endpoint: "https://s3.example.com"
 object_store_loki_access_key: "..."
 object_store_loki_secret_key: "..."
-object_store_tempo_access_key: "..."
-object_store_tempo_secret_key: "..."
 ```
 
 ---

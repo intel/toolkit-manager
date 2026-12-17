@@ -6,14 +6,13 @@
 # all in observability_namespace:
 #   metrics  cluster monitoring + user-workload monitoring, read through Thanos Querier
 #   logs     ClusterLogForwarder (Logging) → LokiStack (Loki Operator) on the object store
-#   traces   OpenTelemetryCollector → TempoMonolithic on the object store
 #   UI       Grafana (Grafana Operator), the same datasource uids, dashboards and
 #            gateway route as the Helm stack
 # =============================================================================
 
 # ── Object store keys ────────────────────────────────────────────────────────
 
-- name: "observability | olm | Store object store keys for Loki and Tempo"
+- name: "observability | olm | Store object store keys for Loki"
   kubernetes.core.k8s:
     state: present
     definition:
@@ -34,13 +33,6 @@
         access_key_secret: "{{ object_store_loki_secret_key }}"
         region: us-east-1
         forcepathstyle: "true"
-    # Tempo Operator's s3 format
-    - name: tempo-s3
-      data:
-        bucket: tempo-traces
-        endpoint: "{{ object_store_endpoint }}"
-        access_key_id: "{{ object_store_tempo_access_key }}"
-        access_key_secret: "{{ object_store_tempo_secret_key }}"
   loop_control:
     label: "{{ item.name }}"
   no_log: true
@@ -162,139 +154,7 @@
             outputRefs: [lokistack]
 
 # =============================================================================
-# 2. Traces: TempoMonolithic + OpenTelemetryCollector
-#    The collector is named so its Service is opentelemetry-collector, the
-#    endpoint (observability_otel_grpc_endpoint) instrumented services use on K8s.
-# =============================================================================
-
-- name: "observability | olm | TempoMonolithic"
-  kubernetes.core.k8s:
-    state: present
-    definition:
-      apiVersion: tempo.grafana.com/v1alpha1
-      kind: TempoMonolithic
-      metadata:
-        name: tempo
-        namespace: "{{ observability_namespace }}"
-      spec:
-        storage:
-          traces:
-            backend: s3
-            s3:
-              secret: tempo-s3
-            size: "{{ observability_openshift_tempo_wal_size }}"
-            storageClassName: "{{ _obs_os_storage_class }}"
-        extraConfig:
-          tempo:
-            compactor:
-              compaction:
-                block_retention: "{{ observability_loki_retention_hours }}h"
-
-- name: "observability | olm | OTel Collector service account"
-  kubernetes.core.k8s:
-    state: present
-    definition:
-      apiVersion: v1
-      kind: ServiceAccount
-      metadata:
-        name: otel-collector
-        namespace: "{{ observability_namespace }}"
-
-# k8sattributes adds the pod, namespace and workload to every span.
-- name: "observability | olm | Let the OTel Collector read pod metadata"
-  kubernetes.core.k8s:
-    state: present
-    definition: "{{ item }}"
-  loop:
-    - apiVersion: rbac.authorization.k8s.io/v1
-      kind: ClusterRole
-      metadata:
-        name: "{{ observability_namespace }}-otel-collector"
-      rules:
-        - apiGroups: [""]
-          resources: [pods, namespaces, nodes]
-          verbs: [get, list, watch]
-        - apiGroups: [apps]
-          resources: [replicasets, deployments, statefulsets, daemonsets]
-          verbs: [get, list, watch]
-    - apiVersion: rbac.authorization.k8s.io/v1
-      kind: ClusterRoleBinding
-      metadata:
-        name: "{{ observability_namespace }}-otel-collector"
-      roleRef:
-        apiGroup: rbac.authorization.k8s.io
-        kind: ClusterRole
-        name: "{{ observability_namespace }}-otel-collector"
-      subjects:
-        - kind: ServiceAccount
-          name: otel-collector
-          namespace: "{{ observability_namespace }}"
-  loop_control:
-    label: "{{ item.kind }}"
-
-- name: "observability | olm | OpenTelemetryCollector"
-  kubernetes.core.k8s:
-    state: present
-    definition:
-      apiVersion: opentelemetry.io/v1beta1
-      kind: OpenTelemetryCollector
-      metadata:
-        # The operator appends -collector: Service opentelemetry-collector.
-        name: opentelemetry
-        namespace: "{{ observability_namespace }}"
-      spec:
-        mode: deployment
-        serviceAccount: otel-collector
-        # The operator's own NetworkPolicy admits only the OTLP and metrics ports, so
-        # meshed senders, which arrive on HBONE (15008), would be dropped.
-        networkPolicy: "{{ {'enabled': not (istio_enabled | default(false) | bool)} }}"
-        config:
-          receivers:
-            otlp:
-              protocols:
-                grpc:
-                  endpoint: "0.0.0.0:{{ observability_otel_grpc_port }}"
-                http:
-                  endpoint: "0.0.0.0:{{ observability_otel_http_port }}"
-          processors:
-            memory_limiter:
-              check_interval: 5s
-              limit_percentage: 80
-              spike_limit_percentage: 25
-            k8sattributes:
-              auth_type: serviceAccount
-              passthrough: false
-              extract:
-                metadata:
-                  - k8s.namespace.name
-                  - k8s.pod.name
-                  - k8s.pod.uid
-                  - k8s.node.name
-                  - k8s.deployment.name
-                  - k8s.statefulset.name
-                  - k8s.daemonset.name
-                  - k8s.container.name
-              pod_association:
-                - sources: [{from: resource_attribute, name: k8s.pod.ip}]
-                - sources: [{from: resource_attribute, name: k8s.pod.uid}]
-                - sources: [{from: connection}]
-            batch:
-              send_batch_size: 1000
-              timeout: 5s
-          exporters:
-            otlp/tempo:
-              endpoint: "tempo-tempo.{{ observability_namespace }}.svc.cluster.local:{{ observability_tempo_otlp_grpc_port }}"
-              tls:
-                insecure: true
-          service:
-            pipelines:
-              traces:
-                receivers: [otlp]
-                processors: [memory_limiter, k8sattributes, batch]
-                exporters: [otlp/tempo]
-
-# =============================================================================
-# 3. Grafana
+# 2. Grafana
 # =============================================================================
 
 # Datasources authenticate with this account's token: cluster-monitoring-view for
@@ -477,9 +337,9 @@
             cookie_secure: "true"
           plugins:
             plugin_admin_enabled: "true"
-            preinstall: grafana-metricsdrilldown-app,grafana-lokiexplore-app,grafana-exploretraces-app,grafana-pyroscope-app
+            preinstall: grafana-metricsdrilldown-app,grafana-lokiexplore-app,grafana-pyroscope-app
             # The root filesystem is read-only: updating a bundled plugin (Prometheus,
-            # Loki, Tempo) unregisters it, then fails to replace it, and every panel
+            # Loki) unregisters it, then fails to replace it, and every panel
             # on that data source fails with "Plugin not registered".
             preinstall_auto_update: "false"
           auth: >-
@@ -560,25 +420,11 @@
         isDefault: false
         jsonData:
           maxLines: 1000
-    - datasource:
-        name: Tempo
-        uid: tempo
-        type: tempo
-        url: "http://tempo-tempo.{{ observability_namespace }}.svc.cluster.local:{{ observability_tempo_port }}"
-        isDefault: false
-        jsonData:
-          tracesToLogs:
-            datasourceUid: loki
-            filterByTraceID: true
-          serviceMap:
-            datasourceUid: prometheus
-          lokiSearch:
-            datasourceUid: loki
   loop_control:
     label: "{{ item.datasource.name }}"
 
 # =============================================================================
-# 4. Mesh
+# 3. Mesh
 # =============================================================================
 
 - name: "observability | olm | Open the ports out-of-mesh callers use"
@@ -620,7 +466,6 @@
     msg: >-
       Observability instances deployed in namespace '{{ observability_namespace }}':
       LokiStack logging-loki ({{ observability_openshift_loki_size }}), ClusterLogForwarder platform-logs,
-      TempoMonolithic tempo, OpenTelemetryCollector opentelemetry, Grafana {{ observability_openshift_grafana_name }}.
+      Grafana {{ observability_openshift_grafana_name }}.
       Metrics: {{ observability_openshift_thanos_url }}.
       Grafana: {{ observability_grafana_url }}
-      OTLP gRPC: {{ observability_otel_grpc_endpoint }}

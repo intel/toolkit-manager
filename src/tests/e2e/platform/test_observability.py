@@ -20,7 +20,7 @@ NAMESPACE = "monitoring"
 UWM_NAMESPACE = "openshift-user-workload-monitoring"
 CLUSTER_MONITORING_NAMESPACE = "openshift-monitoring"
 GRAFANA = "grafana-platform"
-GRAFANA_DATASOURCES = ["loki", "prometheus", "tempo"]
+GRAFANA_DATASOURCES = ["loki", "prometheus"]
 
 
 def synced_datasources():
@@ -66,17 +66,8 @@ def test_loki_ready():
     assert_statefulset_ready(NAMESPACE, "loki")
 
 
-@allure.testcase("DSPTV-T416")
-def test_tempo_ready():
-    if is_openshift():
-        assert_condition("tempomonolithics.tempo.grafana.com", "tempo", "Ready", namespace=NAMESPACE)
-        return
-    assert_statefulset_ready(NAMESPACE, "tempo")
-
-
 @allure.testcase("DSPTV-T417")
 def test_otel_collector_daemonset_ready():
     if is_openshift():
-        assert_condition("deployments", "opentelemetry-collector", "Available", namespace=NAMESPACE)
-        return
+        pytest.skip("on OpenShift the ClusterLogForwarder collects the logs")
     assert_daemonset_ready(NAMESPACE, "opentelemetry-collector-agent")

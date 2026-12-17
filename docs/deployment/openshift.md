@@ -14,8 +14,8 @@ The installer [detects OpenShift](#platform-detection), [checks the prerequisite
 
 | Owner | Installs | Examples |
 |---|---|---|
-| **Cluster admin (you), from the marketplace** | Operators, plus the cluster-scoped singleton each one needs | LVMS + `LVMCluster`, cert-manager, Service Mesh 3 + `Istio`/`IstioCNI`/`ZTunnel`, CloudNativePG, Red Hat build of Keycloak, NFD + `NodeFeatureDiscovery`, LWS, Custom Metrics Autoscaler + `KedaController`, OpenShift AI + `DataScienceCluster`, Loki, Logging, Tempo, OpenTelemetry and Grafana operators, user-workload monitoring |
-| **Installer (`toolkit_manager.sh`)** | Resources scoped to the application, in namespaces it creates and labels | CNPG `Cluster`, `Keycloak` instance and realm, `ServiceMonitor`/`PodMonitor`, `LokiStack`, `ClusterLogForwarder`, `TempoMonolithic`, `OpenTelemetryCollector`, `Grafana`, LiteLLM, Langfuse, inference models, Intel® Chatbot Toolkit applications |
+| **Cluster admin (you), from the marketplace** | Operators, plus the cluster-scoped singleton each one needs | LVMS + `LVMCluster`, cert-manager, Service Mesh 3 + `Istio`/`IstioCNI`/`ZTunnel`, CloudNativePG, Red Hat build of Keycloak, NFD + `NodeFeatureDiscovery`, LWS, Custom Metrics Autoscaler + `KedaController`, OpenShift AI + `DataScienceCluster`, Loki, Logging and Grafana operators, user-workload monitoring |
+| **Installer (`toolkit_manager.sh`)** | Resources scoped to the application, in namespaces it creates and labels | CNPG `Cluster`, `Keycloak` instance and realm, `ServiceMonitor`/`PodMonitor`, `LokiStack`, `ClusterLogForwarder`, `Grafana`, LiteLLM, Langfuse, inference models, Intel® Chatbot Toolkit applications |
 
 The rule: **the installer never installs, upgrades, or deletes an operator, a CRD, or a cluster singleton that it did not create, and never changes the cluster's configuration** (for example `cluster-monitoring-config`). Anything the installer creates carries the ownership labels (`toolkit-manager.intel.com/env`, `/layer`, `/component`), and teardown removes only labelled objects (see the warning above for the exceptions).
 
@@ -49,9 +49,7 @@ To stay on the tested versions, subscribe to the channel in the table with `inst
 | 12 | User-workload monitoring | built in (Cluster Monitoring Operator) | — | | [Configuring user workload monitoring](https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/html/configuring_user_workload_monitoring/index) | When `observability_enabled` |
 | 13 | Loki Operator | `loki-operator` (redhat-operators) | `stable-6.6` → 6.6.1 | | [OpenShift Logging 6.6](https://docs.redhat.com/en/documentation/red_hat_openshift_logging/6.6) | When `observability_enabled` |
 | 14 | Red Hat OpenShift Logging | `cluster-logging` (redhat-operators) | `stable-6.6` → 6.6.1 | | [OpenShift Logging 6.6](https://docs.redhat.com/en/documentation/red_hat_openshift_logging/6.6) | When `observability_enabled` |
-| 15 | Tempo Operator | `tempo-product` (redhat-operators) | `stable` → 0.22.0-3 | | [Distributed tracing platform](https://docs.redhat.com/en/documentation/red_hat_openshift_distributed_tracing_platform) | When `observability_enabled` |
-| 16 | Red Hat build of OpenTelemetry | `opentelemetry-product` (redhat-operators) | `stable` → 0.158.0 | | [Red Hat build of OpenTelemetry](https://docs.redhat.com/en/documentation/red_hat_build_of_opentelemetry) | When `observability_enabled` |
-| 17 | Grafana Operator | `grafana-operator` (community-operators) | `v5` → 5.25.0 | | [Grafana Operator](https://grafana.github.io/grafana-operator/docs/) (community, not a Red Hat product) | When `observability_enabled` |
+| 15 | Grafana Operator | `grafana-operator` (community-operators) | `v5` → 5.25.0 | | [Grafana Operator](https://grafana.github.io/grafana-operator/docs/) (community, not a Red Hat product) | When `observability_enabled` |
 
 ---
 
@@ -89,7 +87,7 @@ The guide's prerequisites include OVN-Kubernetes in local gateway mode (`routing
 oc get network.operator cluster -o jsonpath='{.spec.defaultNetwork.ovnKubernetesConfig.gatewayConfig.routingViaHost}'   # true
 ```
 
-Enforce mTLS across the whole mesh with the `PeerAuthentication` from [Enabling strict mTLS across the whole service mesh](https://docs.redhat.com/en/documentation/red_hat_openshift_service_mesh/3.4/html/installing/ossm-enabling-mtls#ossm-enabling-strict-mtls-whole-service-mesh_ossm-enabling-mtls), as the installer does on Kubernetes. The guide's `DestinationRule` for the API server applies to sidecars only; ambient mode does not need it. Callers outside the mesh still reach the meshed workloads they need: the API server calls the admission webhooks (9443), the user-workload Prometheus scrapes the metrics ports, the Grafana Operator configures Grafana (3000), Connectivity Link's Authorino reads Keycloak's keys (8080), and the CloudNativePG operator reads the database instances' status (8000). For each, the installer accepts plain TCP on that port only, from any source. SeaweedFS S3 (8333) also accepts plain TCP from any pod: istio-cni captures a pod only once it runs, and Tempo exits on its first refused object-store call, before it is captured.
+Enforce mTLS across the whole mesh with the `PeerAuthentication` from [Enabling strict mTLS across the whole service mesh](https://docs.redhat.com/en/documentation/red_hat_openshift_service_mesh/3.4/html/installing/ossm-enabling-mtls#ossm-enabling-strict-mtls-whole-service-mesh_ossm-enabling-mtls), as the installer does on Kubernetes. The guide's `DestinationRule` for the API server applies to sidecars only; ambient mode does not need it. Callers outside the mesh still reach the meshed workloads they need: the API server calls the admission webhooks (9443), the user-workload Prometheus scrapes the metrics ports, the Grafana Operator configures Grafana (3000), Connectivity Link's Authorino reads Keycloak's keys (8080), and the CloudNativePG operator reads the database instances' status (8000). For each, the installer accepts plain TCP on that port only, from any source.
 
 ```bash
 oc get peerauthentication default -n istio-system -o jsonpath='{.spec.mtls.mode}'   # STRICT
@@ -160,7 +158,7 @@ OpenShift AI owns the KServe CRDs and controller. On OpenShift the installer nev
 
 ### 12. User-workload monitoring
 
-OpenShift's own monitoring (Prometheus, Alertmanager, Thanos Querier) covers only metrics. Logs, traces and Grafana need the five operators of steps 13–17 from the marketplace. With `observability_enabled: false` none of steps 12–17 is needed.
+OpenShift's own monitoring (Prometheus, Alertmanager, Thanos Querier) covers only metrics. Logs and Grafana need the three operators of steps 13–15 from the marketplace. With `observability_enabled: false` none of steps 12–15 is needed.
 
 Metrics come from the cluster's own monitoring: the installer creates only `ServiceMonitor`s, and Grafana reads them through Thanos Querier. Switch on user-workload monitoring and keep its data for 30 days, as on Kubernetes (`observability_prometheus_retention`):
 
@@ -186,22 +184,20 @@ oc get pods -n openshift-user-workload-monitoring    # prometheus-user-workload-
 
 Without `enableUserWorkload: true` the `observability` component stops with a message.
 
-### 13–17. Logs, traces and Grafana
+### 13–15. Logs and Grafana
 
-Install the Loki, Logging, Tempo, OpenTelemetry and Grafana operators in all namespaces, each in its own namespace as the guides describe:
+Install the Loki, Logging and Grafana operators in all namespaces, each in its own namespace as the guides describe:
 
 | Operator | Package | Namespace |
 |---|---|---|
 | Loki Operator | `loki-operator` | `openshift-operators-redhat` |
 | Red Hat OpenShift Logging | `cluster-logging` | `openshift-logging` |
-| Tempo Operator | `tempo-product` | `openshift-tempo-operator` |
-| Red Hat build of OpenTelemetry | `opentelemetry-product` | `openshift-opentelemetry-operator` |
 | Grafana Operator | `grafana-operator` (community-operators) | `openshift-operators` |
 
-Do **not** create a `LokiStack`, `ClusterLogForwarder`, `TempoMonolithic`, `OpenTelemetryCollector` or `Grafana`: the installer creates its own instances in `monitoring`, and leaves any the cluster already has alone. The Logging console plugin (the Cluster Observability Operator's `UIPlugin`) is not needed.
+Do **not** create a `LokiStack`, `ClusterLogForwarder` or `Grafana`: the installer creates its own instances in `monitoring`, and leaves any the cluster already has alone. The Logging console plugin (the Cluster Observability Operator's `UIPlugin`) is not needed.
 
 ```bash
-oc get csv -A | grep -E 'loki|cluster-logging|tempo|opentelemetry|grafana'   # all Succeeded
+oc get csv -A | grep -E 'loki|cluster-logging|grafana'   # all Succeeded
 ```
 
 ---
@@ -278,7 +274,7 @@ What changes on OpenShift without any setting:
 | `intel_gpu_plugin` | installed where NFD finds an Intel GPU | skipped: the Intel Device Plugins Operator provides it |
 | `node_feature_discovery`, `keda` | installed from Helm | check the marketplace operator (steps 8 and 7); nothing is installed or torn down |
 | `seaweedfs` | installed with UID/GID 1000 | installed without fixed UIDs, so `restricted-v2` assigns them |
-| `observability` | kube-prometheus-stack, Loki, Tempo, OpenTelemetry Collector and Prometheus Adapter from Helm | checks the operators (steps 13–17) and user-workload monitoring (step 12), then creates their instances in `monitoring`; see [Observability on OpenShift](#observability-on-openshift) |
+| `observability` | kube-prometheus-stack, Loki, OpenTelemetry Collector and Prometheus Adapter from Helm | checks the operators (steps 13–15) and user-workload monitoring (step 12), then creates their instances in `monitoring`; see [Observability on OpenShift](#observability-on-openshift) |
 | Storage (`storage_backend: local-path`) | local-path provisioner | the cluster's default StorageClass (step 1), as `custom`, assumed RWO. Set `storage_custom_rwx: true` for an RWX class (ODF CephFS, Trident) |
 | `cert_manager` | installed from Helm | checks that the cert-manager Operator runs (step 2); teardown does nothing |
 | `postgresql` | CNPG operator from Helm, then the `Cluster` | checks the marketplace CNPG operator (step 5), then creates only the `Cluster` |
@@ -300,18 +296,17 @@ The inference layer (`install inference`) is described in the [inference layer o
 - the CNPG `Cluster` and the per-database credentials (`postgresql` namespace);
 - the `Keycloak` instance and realm (`keycloak` namespace);
 - Envoy Gateway, its Gateway and the passthrough `Route`s, in `envoy-gateway-system`;
-- SeaweedFS, the object store for logs, traces and Langfuse (`monitoring` namespace);
+- SeaweedFS, the object store for logs and Langfuse (`monitoring` namespace);
 - the observability instances and Grafana (`monitoring` namespace), below.
 
 ### Observability on OpenShift
 
-The same Grafana as on Kubernetes, with the same datasource uids (`prometheus`, `loki`, `tempo`), so every dashboard works unchanged. Everything is in the `monitoring` namespace:
+The same Grafana as on Kubernetes, with the same datasource uids (`prometheus`, `loki`), so every dashboard works unchanged. Everything is in the `monitoring` namespace:
 
 | Signal | Kubernetes | OpenShift |
 |---|---|---|
 | Metrics | kube-prometheus-stack Prometheus, 30 days | user-workload monitoring (step 12), read through Thanos Querier with the `cluster-monitoring-view` role |
 | Logs | OpenTelemetry Collector DaemonSet → Loki on SeaweedFS, 30 days | `ClusterLogForwarder` `platform-logs` (application namespaces, OpenTelemetry labels such as `k8s_container_name`) → `LokiStack` `logging-loki` on SeaweedFS, 30 days (`observability_loki_retention_hours`) |
-| Traces | OpenTelemetry Collector → Tempo on SeaweedFS | `OpenTelemetryCollector` `opentelemetry` (Service `opentelemetry-collector`, same endpoint) → `TempoMonolithic` `tempo` on SeaweedFS, 30 days |
 | Grafana | kube-prometheus-stack Grafana | `Grafana` `grafana-platform` from the Grafana Operator, published on the gateway like on Kubernetes (`grafana.<base domain>`, or `<base domain>/grafana` with `routing_mode: path`) |
 | Dashboards | ConfigMaps labelled `grafana_dashboard: "1"` | the same ConfigMaps, plus OpenShift's own Kubernetes, node and networking dashboards from `openshift-config-managed`, in the **OpenShift** folder |
 
@@ -325,7 +320,7 @@ On OpenShift, `install` and `validate` check the [Prerequisites](#prerequisites)
 
 - The platform layer needs the default StorageClass, Service Mesh 3 and Gateway API. It also needs cert-manager, CloudNativePG, NFD and the Red Hat build of Keycloak, unless `cert_manager_enabled`, `postgresql_enabled`, `nfd_enabled` or `keycloak_enabled` is `false`, and the Custom Metrics Autoscaler with `keda_enabled: true`.
 - With `istio_enabled: true` (the default), the platform layer also needs OVN local gateway mode and mesh-wide STRICT mTLS.
-- With `observability_enabled: true` (the default), the platform layer also needs user-workload monitoring and the Loki, Logging, Tempo, OpenTelemetry and Grafana operators.
+- With `observability_enabled: true` (the default), the platform layer also needs user-workload monitoring and the Loki, Logging and Grafana operators.
 - The inference layer adds LeaderWorkerSet, Connectivity Link and OpenShift AI.
 
 | What | Passes when |
@@ -369,6 +364,6 @@ What the installer does not cover on OpenShift yet. None of it stops an install 
 | Area | Today | Needed | Blocking |
 |---|---|---|---|
 | **Autoscaling** | The chatbot layer's `app_hpa` (Prometheus Adapter HPAs) is skipped on OpenShift. Only its text extractor scales, on the Custom Metrics Autoscaler ([step 7](#7-custom-metrics-autoscaler)) | The other HPAs on the Custom Metrics Autoscaler and user-workload monitoring | No |
-| **Mesh capture of crash-looping pods** | With `istio_enabled: true`, istio-cni captures a pod only once a process in it runs. A pod whose first outgoing call to a STRICT port fails and exits before it is captured restarts in a loop and is never captured | Capture pods before they start (CNI chaining). Today each known case is worked around: SeaweedFS S3 accepts plain TCP for Tempo, and the chatbot layer's data-consistency Jobs wait for ztunnel in an init container | No |
+| **Mesh capture of crash-looping pods** | With `istio_enabled: true`, istio-cni captures a pod only once a process in it runs. A pod whose first outgoing call to a STRICT port fails and exits before it is captured restarts in a loop and is never captured | Capture pods before they start (CNI chaining). Today the known case is worked around: the chatbot layer's data-consistency Jobs wait for ztunnel in an init container | No |
 | **CPU pinning (NRI balloons) and tensor parallelism** | OpenShift AI cannot annotate the pods of an `LLMInferenceService`, so every model pod (`kserve.io/component=workload`) lands in the `model-balloon-tp1` balloon and gets the CPUs of one NUMA node. Only TP=1 models are supported | Pick the balloon by the model's TP size | No (TP>1 models run with too few CPUs) |
 | **NRI plugin sync** | If a CRI-O sync with the NRI plugin fails (`failed to synchronize plugin` in the CRI-O journal), the plugin gets no container events and new pods run unpinned. The installer restarts the plugin after it applies the node policy, which is when this happens; after a policy change of your own, restart it by hand: `oc delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons` | Detect a failed sync and restart the plugin | No |
