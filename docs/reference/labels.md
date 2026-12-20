@@ -42,7 +42,7 @@ Includes the infrastructure-layer storage namespaces (`csi-driver-nfs`, `rook-ce
 | Namespace | PSA enforce | PSA audit | PSA warn | Istio | Role | Created when |
 |---|---|---|---|---|---|---|
 | `istio-system` | `privileged` | `privileged` | `privileged` | `ambient` | `istio` | `istio_enabled: true` |
-| `cert-manager` | `restricted` | `restricted` | `restricted` | `ambient` | `cert_manager` | always |
+| `cert-manager` | `restricted` | `restricted` | `restricted` | — | `cert_manager` | always |
 | `envoy-gateway-system` | `restricted` | `restricted` | `restricted` | `ambient` | `envoy_gateway` | Toolkit Manager installs Envoy Gateway |
 | `metallb-system` | `privileged` | `privileged` | `privileged` | — | `metallb` | `metallb_enabled: true` |
 | `cnpg-system` | `restricted` | `restricted` | `restricted` | `ambient` | `postgresql` | always |
@@ -57,6 +57,8 @@ Includes the infrastructure-layer storage namespaces (`csi-driver-nfs`, `rook-ce
 | `velero` | `baseline` | `baseline` | `baseline` | `ambient` | `velero` | `velero_enabled: true` |
 | `csi-driver-nfs` | `privileged` | `privileged` | `privileged` | — | `nfs_storage` | `storage_backend: nfs` |
 | `rook-ceph` | `privileged` | `privileged` | `privileged` | — | `rook_ceph_storage` | `storage_backend: ceph` |
+
+`cert-manager` stays out of the mesh, because it renews the certificates the mesh needs ([networking](networking.md#layer-4-istio-ambient--service-mesh-mtls)). The `cert_manager` role also removes the label from clusters installed before this change.
 
 The `postgresql` role also labels the namespace of each app that gets a database (`keycloak`, and `litellm` / `langfuse` when they are enabled) `restricted` + `ambient`. The `keycloak` role then lowers its own namespace to `baseline` enforce, as shown above.
 
