@@ -1,0 +1,7 @@
+---
+tdx_attestation_enabled: true
+# Empty targets every node; set Kubernetes node labels here to restrict TDX workloads.
+tdx_node_selector: {}
+
+kbs_address: ""
+kbs_attestation_resource_path: "kbs:///default/key/1"
