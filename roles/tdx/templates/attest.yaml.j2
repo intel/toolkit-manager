@@ -17,6 +17,10 @@ spec:
         app.kubernetes.io/name: tdx-attestation
     spec:
       nodeSelector: {{ tdx_node_selector | default({}) | to_json }}
+      # Attest every node the selector matches, whatever its taints: control-plane nodes carry
+      # node-role.kubernetes.io/control-plane:NoSchedule, and a node the Pod skips is never attested.
+      tolerations:
+        - operator: Exists
       automountServiceAccountToken: false
       initContainers:
         - name: one-td-support-checks

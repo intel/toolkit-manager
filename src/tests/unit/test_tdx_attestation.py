@@ -39,6 +39,11 @@ def test_configfs_is_a_hostpath_volume_not_an_nri_annotation():
     assert mounts["host-configfs"]["readOnly"] is False
 
 
+def test_attestation_tolerates_every_taint():
+    # A tainted node (a control-plane node) that the DaemonSet skips would never be attested.
+    assert daemonset()["spec"]["template"]["spec"]["tolerations"] == [{"operator": "Exists"}]
+
+
 def test_no_attestation_container_is_privileged():
     pod = daemonset()["spec"]["template"]["spec"]
     assert pod["automountServiceAccountToken"] is False

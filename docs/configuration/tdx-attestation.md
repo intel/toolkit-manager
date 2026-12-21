@@ -288,7 +288,7 @@ Optional settings, also in `global_config.yaml`:
 | Setting | Default | What it does |
 |---|---|---|
 | `kbs_attestation_resource_path` | `kbs:///default/key/1` | The KBS resource the attestation Pod fetches. It must exist and be non-empty |
-| `tdx_node_selector` | `{}` (every node) | Node labels that select the nodes that run the attestation Pod |
+| `tdx_node_selector` | `{}` (every node) | Node labels that select the nodes that run the attestation Pod. The Pod tolerates every taint, so tainted nodes such as control-plane nodes are attested too |
 | `tdx_guest_components_ref` | `8baed6d16e5df610c0c8973876e8d38c4bdad6b2` | The [guest-components](https://github.com/confidential-containers/guest-components) commit the attestation Pod builds `trustee-attester` from. A full commit id, or a tag |
 | `tdx_attestation_wait_retries` | `20` | How many times the installer checks the attestation Pods |
 | `tdx_attestation_wait_delay` | `30` | Seconds between two checks |
