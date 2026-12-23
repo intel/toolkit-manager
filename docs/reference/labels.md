@@ -80,9 +80,9 @@ The NRI CPU balloons and Kata Containers components install into `kube-system`, 
 
 ---
 
-## Intel® Chatbot Toolkit (`enterprise-rag`)
+## Intel® Chatbot Toolkit (`chatbot-toolkit`)
 
-These namespaces only exist once `install erag` has run; `install inference` does not create them. The eRAG repo sets their labels, so check that repo for the current values.
+These namespaces only exist once `install chatbot` has run; `install inference` does not create them. The chatbot-toolkit repo sets their labels, so check that repo for the current values.
 
 | Namespace | PSA enforce | PSA audit | PSA warn | Istio | Role |
 |---|---|---|---|---|---|
@@ -130,8 +130,8 @@ These namespaces only exist once `install erag` has run; `install inference` doe
 | `node-feature-discovery` | Per-node agents that only label nodes; they serve no mesh traffic. |
 | `csi-driver-nfs`, `rook-ceph` | Storage drivers that run on the host network. |
 | `vllm-semantic-router-system` | The role sets no Istio label on it. |
-| `system` (eRAG) | Internal pipeline orchestration; no east-west mTLS needed between its co-located parts. |
-| `nri-balloons-controller` (eRAG) | Host-level CPU pinning daemon; not a mesh service. |
+| `system` (Chatbot Toolkit) | Internal pipeline orchestration; no east-west mTLS needed between its co-located parts. |
+| `nri-balloons-controller` (Chatbot Toolkit) | Host-level CPU pinning daemon; not a mesh service. |
 
 ---
 

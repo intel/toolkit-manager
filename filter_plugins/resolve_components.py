@@ -287,8 +287,8 @@ def resolve_components(components, layers, target, action="install",
                     if c["name"] in names]
 
     # Skip filter
-    # A skip entry may name a component or a whole layer: "skip erag" is the useful
-    # request, and expanding it to erag's component list is the caller's job otherwise.
+    # A skip entry may name a component or a whole layer: "skip chatbot" is the useful
+    # request, and expanding it to chatbot's component list is the caller's job otherwise.
     skip_names = {alias.get(s.strip(), s.strip()) for s in (skip or "").split(",") if s.strip()}
     if skip_names:
         pool = [c for c in pool

@@ -14,7 +14,7 @@ This repository provides:
 
 Solution repositories contribute the layers above platform:
 - **Inference layer** (inference-toolkit) — KServe, model serving (`llm_services` + `model-manager`), Envoy AI Gateway, LiteLLM (proxy + virtual keys), Langfuse (LLM observability), Keycloak realm setup, opt-in vLLM Semantic Router
-- **Application layers** (opt-in) — Intel® Chatbot Toolkit (`erag`: RAG pipelines, UI, vector databases) and Intel® Agent Toolkit (`agent-toolkit`)
+- **Application layers** (opt-in) — Intel® Chatbot Toolkit (`chatbot`: RAG pipelines, UI, vector databases) and Intel® Agent Toolkit (`agent-toolkit`)
 
 **Auth modes:** Keycloak is deployed by default (`keycloak_enabled: true`) and people sign in to every web UI through it. `auth_type` in `env/<name>/config.inference.yaml` selects the credential API clients send:
 - `jwt` (default) — a Keycloak access token (client credentials) on `inference.<domain>`; LiteLLM + Langfuse optional (`litellm_enabled: true`)
@@ -29,7 +29,7 @@ The gateway `SecurityPolicy` is deny-by-default in both modes: a route without i
 A **layer** is a group of components installed together; a **component** is one Ansible role. Toolkit Manager installs in ordered layers, each depending on the ones below it:
 
 ```
-infrastructure  →  platform  →  inference  →  erag / agent-toolkit (opt-in)
+infrastructure  →  platform  →  inference  →  chatbot / agent-toolkit (opt-in)
 ```
 
 | Layer | Components (in [configs/components.yaml](../../configs/components.yaml) unless noted) | Installed by |
@@ -37,11 +37,11 @@ infrastructure  →  platform  →  inference  →  erag / agent-toolkit (opt-in
 | `infrastructure` | `kubernetes`, `storage`; `kata_containers` (`kata_containers_enabled`); rack-scale only (`rack_scale_enabled`): `fabric_inventory`, `fabric_netplan`, `fabric_sysctl`, `fabric_bgp`, `fabric_validate` | `install` of any layer |
 | `platform` | `node_feature_discovery`, `nri_cpu_balloons`, `intel_gpu_plugin`, `cert_manager`, `istio`, `metallb`, `metrics_server`, `gateway` (alias `envoy_gateway`), `postgresql`, `keycloak`, `object_store`, `seaweedfs`, `observability`, `headlamp`; opt-in: `keda`, `velero`; rack-scale: `nvidia_gpu_operator`, `gpu_observability` | `install` of `platform` or any layer above |
 | `inference` | from inference-toolkit's `components.yaml`: `keycloak_config`, `envoy_ai_gateway`, `kserve`, `litellm`, `langfuse`, `llm_services`, `vllm_sr` (opt-in) | `install inference`, or a layer above it |
-| `erag` | from enterprise-rag's `components.yaml` (the `app_*` roles) | `install erag`, after `init erag` |
-| `agent-toolkit` | from enterprise-agent-toolkit's `components.yaml` | `install agent-toolkit`, after `init agent-toolkit` |
+| `chatbot` | from chatbot-toolkit's `components.yaml` (the `app_*` roles) | `install chatbot`, after `init chatbot` |
+| `agent-toolkit` | from agent-toolkit's `components.yaml` | `install agent-toolkit`, after `init agent-toolkit` |
 
 - **`install inference`** installs infrastructure + platform + inference (dependencies auto-pull)
-- **`install erag`** and **`install agent-toolkit`** must be explicitly targeted, after `init` of that layer
+- **`install chatbot`** and **`install agent-toolkit`** must be explicitly targeted, after `init` of that layer
 - Each component's `enabled:` expression decides whether it runs; for example `nri_cpu_balloons` runs only with `kubernetes_cpu_policy: nri-balloons` and `kubernetes_accelerator: cpu`. `./toolkit_manager.sh show` prints the merged list for your checkout.
 
 ---
@@ -92,6 +92,45 @@ playbooks/site.yaml (runs on localhost, against the cluster API)
 ```
 
 Teardown of `kubernetes` or `infrastructure` works the same way around Kubespray's `reset.yml`: first everything that runs on the cluster is removed, then the cluster is reset, then what the cluster ran on (the rack-scale fabric). It asks for confirmation first, because the reset destroys the cluster. See [Ownership labels](adding-solutions.md#ownership-labels) for what teardown removes.
+
+### Rack-scale order
+
+With `rack_scale_enabled: true`, the infrastructure layer runs the fabric steps around Kubespray, so the
+fabric is up before Kubernetes installs. Steps a topology does not need are skipped. See
+[Rack-scale deployment](../deployment/rack-scale.md).
+
+**Star (rack_scale_enabled=true, no BGP):**
+```
+fabric_inventory → fabric_netplan → fabric_sysctl → kubernetes → fabric_validate → storage
+```
+
+**Clos (rack_scale_enabled=true, BGP on):**
+```
+fabric_inventory → fabric_netplan → fabric_sysctl → kubernetes → fabric_bgp → fabric_validate → storage
+```
+
+**L2 (rack_scale_enabled=true, topology=l2):**
+```
+fabric_inventory → fabric_netplan → kubernetes → fabric_validate → storage
+```
+fabric_sysctl and fabric_bgp are no-ops (no hub, no ToR peers).
+
+**None (rack_scale_enabled=true, topology=none):**
+```
+fabric_inventory → kubernetes → fabric_validate (labels only) → storage
+```
+fabric_netplan, fabric_sysctl, fabric_bgp all skip. No fabric network — rack-profile used for inventory and GPU labels only.
+
+**Platform layer**, after the infrastructure layer: NFD comes first on every cluster, and on a rack-scale env
+**with NVIDIA GPU nodes** (any topology) the GPU operator follows it:
+```
+node_feature_discovery → nvidia_gpu_operator → nri_cpu_balloons → cert_manager → …
+```
+
+**Default (rack_scale_enabled=false):**
+```
+kubernetes → storage
+```
 
 ---
 
@@ -148,7 +187,7 @@ toolkit-manager/
 
 ### inference-toolkit (external repo)
 
-Cloned to `ext/enterprise.ai-inference/` by `init inference`.
+Cloned to `ext/inference-toolkit/` by `init inference`.
 
 ```
 inference-toolkit/
@@ -186,17 +225,17 @@ Adding a new action takes CLI support, an entry in `VALID_ACTIONS`, and a `tasks
 
 ### Cross-Repo Role Discovery
 
-External repos are declared in per-layer manifests at `configs/repos/repos.<layer>.yaml`; `init <layer>` clones each one to `ext/<dest>/` (`install` never clones). For example, [`configs/repos/repos.erag.yaml`](../../configs/repos/repos.erag.yaml) declares both the inference and Intel® Chatbot Toolkit repositories needed for that layer. Each entry may set `deployment_subdir` to locate the Ansible tree inside the repo:
+External repos are declared in per-layer manifests at `configs/repos/repos.<layer>.yaml`; `init <layer>` clones each one to `ext/<dest>/` (`install` never clones). For example, [`configs/repos/repos.chatbot.yaml`](../../configs/repos/repos.chatbot.yaml) declares both the inference and Intel® Chatbot Toolkit repositories needed for that layer. Each entry may set `deployment_subdir` to locate the Ansible tree inside the repo:
 
 ```yaml
 repos:
   - layer: "inference"
-    url: "https://github.com/intel/enterprise-inference"   # redirects to intel/inference-toolkit
-    dest: "enterprise.ai-inference"
+    url: "https://github.com/intel/inference-toolkit"
+    dest: "inference-toolkit"
     deployment_subdir: ""          # roles/, components.yaml, config.yaml at repo root
-  - layer: "erag"
-    url: "https://github.com/intel/enterprise-rag"
-    dest: "enterprise.ai-erag"
+  - layer: "chatbot"
+    url: "https://github.com/intel/chatbot-toolkit"
+    dest: "chatbot-toolkit"
     deployment_subdir: "deployment" # Ansible tree lives under deployment/
 ```
 
@@ -227,11 +266,11 @@ So a value in `global_config.yaml` overrides the same key in a layer config. Thi
 ### Component Resolution and Layers
 
 Components are defined in `components.yaml` files (this repo + ext repos). Each component specifies:
-- `layer` (`infrastructure`, `platform`, `inference`, or a solution layer such as `erag`)
+- `layer` (`infrastructure`, `platform`, `inference`, or a solution layer such as `chatbot`)
 - `depends_on` (the components it needs; execution order within a layer comes from these, and the order in the file only breaks ties)
 - `enabled` (an expression; disabled components are skipped)
 
-The layers and their components are listed under [Layer Architecture](#layer-architecture). The `erag` and `agent-toolkit` layers must be explicitly targeted, after `init` of that layer. See [../../ext/enterprise.ai-erag/docs/README.md](../../ext/enterprise.ai-erag/docs/README.md) (exists after `init erag` clones the repo) for RAG-layer documentation.
+The layers and their components are listed under [Layer Architecture](#layer-architecture). The `chatbot` and `agent-toolkit` layers must be explicitly targeted, after `init` of that layer. See [../../ext/chatbot-toolkit/docs/README.md](../../ext/chatbot-toolkit/docs/README.md) (exists after `init chatbot` clones the repo) for RAG-layer documentation.
 
 Component resolution happens in `playbooks/includes/resolve_target.yaml`, through `filter_plugins/resolve_components.py`:
 1. A **layer** target pulls in the layers it depends on (`install`) or the layers that depend on it (`teardown`). `--only` turns that off.
@@ -360,7 +399,7 @@ A file-level map of this repository and the external inference repo it composes 
 | `toolkit_manager.sh` | The CLI. Actions: `configure`, `init <layer>`, `show`, `install`, `teardown`, `validate`, `status`, `add-node`, `remove-node`. Flags: `--env <name>`, `--flavour <name>` and `--upgrade` (init only), `--only` (skip dep auto-inclusion), `--skip <names>` (comma-separated layers/components to exclude), `--force` (skip confirmation; on `install`, run past a refusing upgrade check), `--dry-run` (add-node, remove-node), `--health` (status), `--node-lost` (remove-node), `--` (pass remaining args to ansible-playbook). See the [CLI Reference](cli.md). |
 | `es_auto_installer.sh` | The CLI's former name. Runs `toolkit_manager.sh` with the same arguments and prints a notice. |
 | `run_backup.sh` | Back up, restore or list one layer's backups with Velero: actions `backup`, `restore`, `list`, each with a `<layer>`; flags `--env <name>`, `--from <backup>` (restore), `--force`, `--`. Sources `toolkit_manager.sh` for its playbook arguments and runs `playbooks/backup.yaml`. See [Upgrade a Layer](../deployment/upgrade.md). |
-| `model-manager` | Runs `ext/enterprise.ai-inference/model_manager/model-manager` against `env/<name>/` (`TKM_ENV` picks the env). |
+| `model-manager` | Runs `ext/inference-toolkit/model_manager/model-manager` against `env/<name>/` (`TKM_ENV` picks the env). |
 | `ansible.cfg` | Ansible configuration: `any_errors_fatal`, default stdout callback with yaml result format, `timer` + `profile_tasks` callbacks. `roles_path` is overridden at runtime by the composed `ANSIBLE_ROLES_PATH`. |
 | `configs/components.yaml` | This repo's layers and components. |
 | `configs/defaults/*.yaml` | Seeds `init` copies into a new env: `global_config.yaml`, `nodes.yaml`. |
@@ -510,10 +549,10 @@ All Toolkit Manager commands run from the repository root. Every flag is in the 
 ./toolkit_manager.sh init inference
 
 # Create environment with the Intel® Chatbot Toolkit solution
-./toolkit_manager.sh init erag --env myenv
+./toolkit_manager.sh init chatbot --env myenv
 
 # Create environment with a specific Intel® Chatbot Toolkit pipeline flavour
-./toolkit_manager.sh init erag --flavour docsum
+./toolkit_manager.sh init chatbot --flavour docsum
 
 # Show available layers and components
 ./toolkit_manager.sh show
@@ -531,7 +570,7 @@ All Toolkit Manager commands run from the repository root. Every flag is in the 
 ./toolkit_manager.sh install platform --env local
 
 # Install opt-in Intel® Chatbot Toolkit
-./toolkit_manager.sh install erag --env myenv
+./toolkit_manager.sh install chatbot --env myenv
 
 # Teardown everything (cluster included; asks first)
 ./toolkit_manager.sh teardown infrastructure --env local

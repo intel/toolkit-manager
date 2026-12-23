@@ -3,7 +3,7 @@
 
 - name: "Preflight - Toolkit nodes: locate the checks"
   ansible.builtin.stat:
-    path: "{{ playbook_dir }}/../ext/enterprise.agent-toolkit/playbooks/preflight-check.yml"
+    path: "{{ playbook_dir }}/../ext/agent-toolkit/playbooks/preflight-check.yml"
   register: _tk_preflight_pb
 
 - name: "Preflight - Toolkit nodes"

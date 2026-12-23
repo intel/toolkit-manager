@@ -94,6 +94,13 @@ def test_no_local_path_class_on_other_backends():
     assert "local_path_provisioner_enabled" not in extra_auto(_resolved_storage_backend="ceph")
 
 
+@pytest.mark.parametrize("backend", ["local-path", "ceph"])
+def test_cve_fixed_image_pins_on_every_backend(backend):
+    values = extra_auto(_resolved_storage_backend=backend)
+    assert {k: values[k] for k in ("local_path_provisioner_version", "coredns_version", "dnsautoscaler_version")} == {
+        "local_path_provisioner_version": "0.0.37", "coredns_version": "1.14.7", "dnsautoscaler_version": "1.11.0"}
+
+
 def test_inotify_limits_on_every_node():
     sysctl = {item["name"]: item["value"] for item in extra_auto()["additional_sysctl"]}
     assert sysctl == {"fs.inotify.max_user_instances": 8192, "fs.inotify.max_user_watches": 1048576}

@@ -91,12 +91,12 @@ Both flows assume the array side already exists. The installer creates nothing o
    ./toolkit_manager.sh configure
    ```
 
-2. Initialize the `erag` layer. This clones the inference and RAG repositories at their
+2. Initialize the `chatbot` layer. This clones the inference and RAG repositories at their
    pinned revisions and seeds `env/prod/config.inference.yaml`, `env/prod/models.yaml`
-   and `env/prod/config.erag.yaml` from the default `chatqna` pipeline preset:
+   and `env/prod/config.chatbot.yaml` from the default `chatqna` pipeline preset:
 
    ```bash
-   ./toolkit_manager.sh init erag --env prod
+   ./toolkit_manager.sh init chatbot --env prod
    ```
 
 3. In `env/prod/global_config.yaml`, the five Flow A values and `storage_backend`, plus
@@ -120,7 +120,7 @@ Both flows assume the array side already exists. The installer creates nothing o
    too whenever the object-store server does not answer on 443, so preflight probes the
    right port.
 
-4. In `env/prod/config.erag.yaml`, the object-store user credentials:
+4. In `env/prod/config.chatbot.yaml`, the object-store user credentials:
 
    ```yaml
    edp_s3_compatible_access_key_id: "<access key>"
@@ -131,7 +131,7 @@ Both flows assume the array side already exists. The installer creates nothing o
    `infrastructure`, `platform` and `inference` first, in that order:
 
    ```bash
-   ./toolkit_manager.sh install erag --env prod
+   ./toolkit_manager.sh install chatbot --env prod
    ```
 
 ## What the integration provides
@@ -151,7 +151,7 @@ either can be used without the other:
    the in-cluster SeaweedFS. Because the object-store data LIF sits on the storage
    network and browsers upload straight to the presigned URL they are handed, the
    endpoint is published through the platform Envoy Gateway as a reverse proxy. The
-   proxy objects are owned by Intel® Chatbot Toolkit (`ext/enterprise.ai-erag`, role `app_edp`);
+   proxy objects are owned by Intel® Chatbot Toolkit (`ext/chatbot-toolkit`, role `app_edp`);
    the dedicated gateway listener (`https-s3`, host `s3.<base_domain_name>`) that makes
    SigV4 signatures survive the hop is owned by `roles/gateway`.
 
@@ -193,7 +193,7 @@ The array topology goes in `env/<name>/global_config.yaml`, created by
 `configs/defaults/global_config.yaml` is the same list, commented out, with inline notes.
 
 Settings that belong to a solution layer rather than to the array live in that layer's
-own config. For Intel® Chatbot Toolkit that is `env/<name>/config.erag.yaml`, seeded from the
+own config. For Intel® Chatbot Toolkit that is `env/<name>/config.chatbot.yaml`, seeded from the
 pipeline flavour you chose at `init` time. The installer's `global_config.yaml` carries no
 layer-specific variables.
 
@@ -221,12 +221,12 @@ preflight runs `getent hosts` from each node and reports every unresolvable pair
 | Variable | Where it goes | Meaning |
 |---|---|---|
 | `ontap_s3_data_lif` | `global_config.yaml` | Data LIF of the SVM's object-store server. This is a **different LIF** from `ontap_data_lif`, which is the NFS one. Leaving it empty means the whole S3 path is inactive. |
-| `edp_s3_compatible_access_key_id` | `config.erag.yaml` | Access key of the ONTAP object-store user |
-| `edp_s3_compatible_secret_access_key` | `config.erag.yaml` | Its secret key |
+| `edp_s3_compatible_access_key_id` | `config.chatbot.yaml` | Access key of the ONTAP object-store user |
+| `edp_s3_compatible_secret_access_key` | `config.chatbot.yaml` | Its secret key |
 
 The array topology is the installer's concern; the credentials belong to the layer that
 consumes them. For the RAG side, see `docs/customize/object_store.md` in the Intel® Chatbot
-Toolkit repository (cloned to `ext/enterprise.ai-erag/` by `init erag`).
+Toolkit repository (cloned to `ext/chatbot-toolkit/` by `init chatbot`).
 
 `ontap_s3_data_lif` is what activates the gateway's dedicated S3 listener and, together
 with the credentials, the reverse proxy in Intel® Chatbot Toolkit. `edp_rbac_enabled` must stay
@@ -285,7 +285,7 @@ component comes with it. This section covers what happens afterwards.
 Validate at the layer you deployed:
 
 ```bash
-./toolkit_manager.sh validate inference --env prod   # or: validate platform / validate erag
+./toolkit_manager.sh validate inference --env prod   # or: validate platform / validate chatbot
 ```
 
 A layer validation includes the storage checks, because `storage` is part of the
@@ -300,10 +300,10 @@ Teardown is also a layer operation, and it resolves **upward**: the target plus 
 layer that depends on it. So `teardown infrastructure` removes Intel® Chatbot Toolkit, the serving
 stack, the platform, the storage backend and then the cluster itself, in that order, and
 it asks for confirmation first because Kubespray reset destroys the cluster.
-Tearing down a single layer, for example `teardown erag`, leaves everything below it
+Tearing down a single layer, for example `teardown chatbot`, leaves everything below it
 running.
 
 ```bash
-./toolkit_manager.sh teardown erag --env prod             # just Intel® Chatbot Toolkit
+./toolkit_manager.sh teardown chatbot --env prod          # just Intel® Chatbot Toolkit
 ./toolkit_manager.sh teardown infrastructure --env prod   # everything, cluster included
 ```

@@ -114,7 +114,7 @@ export function AccessDialog(props: {
               1. Get a token (valid 15 minutes), in the solutions checkout:
             </Typography>
             <Code
-              text="source ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh"
+              text="source ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh"
               what="token command"
             />
           </>

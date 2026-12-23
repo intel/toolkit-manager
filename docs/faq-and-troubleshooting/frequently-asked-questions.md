@@ -34,7 +34,7 @@ See [CLI Reference](../reference/cli.md).
 
 ### Which targets can I pass to `init`?
 
-Any layer: `infrastructure`, `platform`, `inference`, `erag`, or `agent-toolkit`. `inference`, `erag`, and `agent-toolkit` have a repository manifest (`configs/repos/repos.<layer>.yaml`), so `init` also clones their repositories and seeds their `config.<layer>.yaml`; `init platform` only creates the environment. Single components are valid targets for `install`, `teardown`, and `validate`, but not for `init`.
+Any layer: `infrastructure`, `platform`, `inference`, `chatbot`, or `agent-toolkit`. `inference`, `chatbot`, and `agent-toolkit` have a repository manifest (`configs/repos/repos.<layer>.yaml`), so `init` also clones their repositories and seeds their `config.<layer>.yaml`; `init platform` only creates the environment. Single components are valid targets for `install`, `teardown`, and `validate`, but not for `init`.
 
 ### How long does a full install take?
 
