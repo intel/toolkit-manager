@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
-# Advertises Intel GPUs (Arc Pro B-Series / B70, Crescent Island / CRI, other Xe GPUs) as the gpu.intel.com/xe
+# Advertises Intel GPUs (Arc Pro B-Series / B70, Intel GPU D270, other Xe GPUs) as the gpu.intel.com/xe
 # (or i915) extended resource that the GPU model runtimes (SGLang, vLLM XPU) request.
 # Intel only; NVIDIA is nvidia_gpu_operator. Installs only where NFD labelled a node
 # with an Intel GPU, in its own intel-gpu-plugin namespace, which the role creates with the privileged
@@ -17,7 +17,7 @@ intel_gpu_plugin_image: "intel/intel-gpu-plugin:{{ intel_gpu_plugin_version }}@{
 
 # NFD labels of an Intel GPU (vendor 8086): PCI class 0300 (VGA, e.g. Arc Pro B70),
 # 0380 (display controller, e.g. Data Center GPU Max) or 1200 (processing accelerator,
-# e.g. Crescent Island / CRI). NFD's default deviceClassWhitelist (03, 0b40, 12) already
+# e.g. Intel GPU D270). NFD's default deviceClassWhitelist (03, 0b40, 12) already
 # labels all three. Kubernetes ORs the terms, so any one selects the node; detection
 # reads the same keys. The plugin itself matches on vendor 8086 and the xe/i915 driver,
 # not the PCI class, so no plugin change is needed for a new class.
