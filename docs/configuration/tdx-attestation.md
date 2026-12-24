@@ -8,7 +8,7 @@ The whole Kubernetes cluster runs inside one Intel® TDX guest, a Trust Domain (
 
 ## What this proves, and what it doesn't
 
-The attestation is a gate in the installer. Before the platform and the solutions deploy, the attestation Pod on each node asks the TD's hardware for a quote, sends it to Trustee, and fetches a test resource. Trustee checks that Intel signed the quote and that its `RTMR1` and `RTMR2` registers match the reference values. The installer goes on only when every Pod got the resource.
+The attestation is a gate in the installer. Before the platform and the solutions deploy, the attestation Pod on each node asks the TD's hardware for a quote, sends it to Trustee, and fetches a test resource. Trustee checks that Intel signed the quote and that its `RTMR1` and `RTMR2` registers match the reference values, and its resource policy releases the resource only when they do ([Set the resource policy](#set-the-resource-policy)). The installer goes on only when every Pod got the resource.
 
 Each Pod attests once, when it starts, and then stays Ready. A later run of the installer with unchanged settings, or the `validate` action, checks that the Pods are Ready: it doesn't attest again. So a change on the Trustee side (a new policy, a removed reference value, or Trustee being down) shows only when the Pods restart, for example after the TD reboots. To attest again now, restart the Pods ([Verify attestation](#4-verify-attestation)).
 
@@ -229,6 +229,43 @@ printf '%s\n' 'tdx-attestation-test' > 'kbs/data/kbs-storage/default\x2Fkey\x2F1
 
 The default resource URI is `kbs:///default/key/1`. KBS LocalFs storage encodes the slashes in `default/key/1` as literal `\x2F` sequences, so the command creates a single file, not nested directories. Compose mounts this directory at `/opt/confidential-containers/kbs/repository` inside KBS. The resource is separate from the RVPS reference values and is not created automatically.
 
+#### Set the resource policy
+
+Trustee makes two separate decisions. The attestation policy grades the TD: its result is `affirming` only when the hardware, the configuration, `RTMR1`, and `RTMR2` all pass. The KBS resource policy then decides who gets a resource. Trustee's built-in resource policy releases resources to any TEE and does not read the grade, so a TD with unexpected measurements would still get the test resource, and the installation would continue. Replace it with a policy that requires `affirming`.
+
+KBS keeps its resource policy in `/opt/confidential-containers/kbs/kbs` inside its container, and the Compose file does not mount that directory. A policy kept only there is lost when the container is recreated, and KBS then writes its built-in policy again. Add this line to the existing `kbs.volumes` list in `docker-compose.yml`, so that KBS keeps the policy on the Trustee host:
+
+```yaml
+      - ./kbs/data/kbs-policy:/opt/confidential-containers/kbs/kbs:rw
+```
+
+From the same Trustee checkout, create the policy in that directory:
+
+```bash
+mkdir -p kbs/data/kbs-policy
+cat > kbs/data/kbs-policy/resource-policy.rego <<'EOF'
+package policy
+
+import rego.v1
+
+default allow := false
+
+cpu := input.submods.cpu0
+
+# Release a resource only to an Intel TDX TD that Trustee's attestation policy graded "affirming":
+# RTMR1 and RTMR2 match the reference values, and the hardware and configuration checks passed.
+allow if {
+	data.plugin == "resource"
+	cpu.ear_attester_claims.tee == "tdx"
+	cpu.ear_status == "affirming"
+	some id in cpu.ear_appraisal_policy_ids
+	startswith(id, "default@")
+}
+EOF
+```
+
+KBS writes its built-in policy only when this file is missing, so it uses this one from its first start. The last two conditions require the grade of Trustee's `default` attestation policy, the one patched above; Trustee names it `default@sha384:<digest of the policy>` in its result. After changing the file on a running Trustee, restart KBS with `docker compose restart kbs`.
+
 #### Build and start Trustee
 
 ```bash
@@ -242,6 +279,12 @@ The Compose file builds and starts the KBS, Attestation Service (AS), Reference 
 ```bash
 docker compose ps
 docker compose logs --tail=100 kbs as rvps
+```
+
+Check that KBS uses the resource policy from the Trustee host. The command prints `1`; KBS's built-in policy prints `0`:
+
+```bash
+docker compose exec kbs grep -c ear_status /opt/confidential-containers/kbs/kbs/resource-policy.rego
 ```
 
 The default Compose configuration publishes KBS on TCP `8080`, AS on `50004`, and RVPS on `50003`. Only the KBS endpoint needs to be reachable from the cluster. Restrict TCP `8080` to cluster/node networks, and bind the AS and RVPS host ports to loopback or remove their host port mappings unless external access is required. Docker-published ports may bypass host firewall rules, so verify the effective network policy. The Compose setup generates an admin keypair under `kbs/config/`; protect that directory and do not commit its private key.
@@ -356,7 +399,7 @@ When attestation fails, the installer stops at the task `tdx | Fail attestation 
 | `ERROR: The node's kernel does not support TDX.` | The check reads `/boot/config-$(uname -r)`. Either the kernel is built without `CONFIG_INTEL_TDX_GUEST`, or `/boot` is not mounted in the TD |
 | `ERROR: The TDX guest device is absent on the node.` | `/dev/tdx_guest` is missing: the node is not an Intel® TDX guest, or its TDX guest driver is not loaded |
 | `ERROR: configfs-tsm (/sys/kernel/config/tsm/report) is not available on the node.` | configfs is not mounted at `/sys/kernel/config` on the node (`mount -t configfs none /sys/kernel/config`), or the kernel lacks TSM report support (`CONFIG_TSM_REPORTS`) |
-| `ERROR: TDX attestation or KBS resource retrieval failed.` | Trustee is unreachable (check `kbs_address`, `no_proxy`, and the firewall), Trustee refused the TD (check the reference values), or the resource at `kbs_attestation_resource_path` does not exist |
+| `ERROR: TDX attestation or KBS resource retrieval failed.` | Trustee is unreachable (check `kbs_address`, `no_proxy`, and the firewall), Trustee refused the TD (check the reference values; when the KBS log shows `PolicyDeny`, the attestation policy did not grade the TD `affirming`, and the AS log shows which trust claim failed), or the resource at `kbs_attestation_resource_path` does not exist |
 | `ERROR: KBS returned an empty resource.` | The resource file in KBS storage is empty |
 
 After a fix in the deployment settings (for example `kbs_address` or `tdx_node_selector`), rerun the installer command: it replaces the DaemonSet with the new settings, and its Pods restart. After a fix elsewhere (for example on the Trustee host), delete the attestation Pods so that they start again, then rerun the installer command:
