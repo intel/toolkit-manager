@@ -264,7 +264,22 @@ allow if {
 EOF
 ```
 
-KBS writes its built-in policy only when this file is missing, so it uses this one from its first start. The last two conditions require the grade of Trustee's `default` attestation policy, the one patched above; Trustee names it `default@sha384:<digest of the policy>` in its result. After changing the file on a running Trustee, restart KBS with `docker compose restart kbs`.
+KBS writes its built-in policy only when this file is missing, so it uses this one from its first start. The last two conditions require the grade of Trustee's `default` attestation policy, the one patched above; Trustee names it `default@sha384:<digest of the policy>` in its result. KBS reads the file at each request, so a change applies from the next attestation.
+
+The policy releases every resource in this KBS to any TD graded `affirming`. That fits the test resource; keep real secrets, such as data or model keys, out of this KBS, or give them rules of their own.
+
+#### Keep the AS and RVPS off the network
+
+The resource policy trusts the grade of the AS, so only KBS may reach the AS and RVPS. Neither asks for a login: through the AS port (`50004`), anyone can replace the attestation policy, for example with one that grades every TD `affirming`; through the RVPS port (`50003`), anyone can add reference values of their own. The Compose file publishes both ports on every address of the Trustee host. KBS does not use them: it reaches the AS and RVPS over the Compose network. In `docker-compose.yml`, bind both ports to loopback, or remove the two `ports` entries:
+
+```yaml
+  as:
+    ports:
+      - "127.0.0.1:50004:50004"
+  rvps:
+    ports:
+      - "127.0.0.1:50003:50003"
+```
 
 #### Build and start Trustee
 
@@ -287,7 +302,7 @@ Check that KBS uses the resource policy from the Trustee host. The command print
 docker compose exec kbs grep -c ear_status /opt/confidential-containers/kbs/kbs/resource-policy.rego
 ```
 
-The default Compose configuration publishes KBS on TCP `8080`, AS on `50004`, and RVPS on `50003`. Only the KBS endpoint needs to be reachable from the cluster. Restrict TCP `8080` to cluster/node networks, and bind the AS and RVPS host ports to loopback or remove their host port mappings unless external access is required. Docker-published ports may bypass host firewall rules, so verify the effective network policy. The Compose setup generates an admin keypair under `kbs/config/`; protect that directory and do not commit its private key.
+The default Compose configuration publishes KBS on TCP `8080`, AS on `50004`, and RVPS on `50003`. Only the KBS endpoint needs to be reachable from the cluster. Restrict TCP `8080` to cluster/node networks. The AS and RVPS ports stay on loopback ([Keep the AS and RVPS off the network](#keep-the-as-and-rvps-off-the-network)). Docker-published ports may bypass host firewall rules, so verify the effective network policy. The Compose setup generates an admin keypair under `kbs/config/`; protect that directory and do not commit its private key.
 
 To stop the services, run `docker compose down` from the Trustee checkout. Persistent configuration and data are stored in the mounted `kbs/config/` and `kbs/data/` directories; back them up and restrict access.
 
