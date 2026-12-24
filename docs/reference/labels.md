@@ -57,6 +57,7 @@ Includes the infrastructure-layer storage namespaces (`csi-driver-nfs`, `rook-ce
 | `velero` | `baseline` | `baseline` | `baseline` | `ambient` | `velero` | `velero_enabled: true` |
 | `csi-driver-nfs` | `privileged` | `privileged` | `privileged` | — | `nfs_storage` | `storage_backend: nfs` |
 | `rook-ceph` | `privileged` | `privileged` | `privileged` | — | `rook_ceph_storage` | `storage_backend: ceph` |
+| `tdx-system` | `privileged` | `privileged` | `privileged` | — | `tdx` | `tdx_enabled: true` |
 
 The `postgresql` role also labels the namespace of each app that gets a database (`keycloak`, and `litellm` / `langfuse` when they are enabled) `restricted` + `ambient`. The `keycloak` role then lowers its own namespace to `baseline` enforce, as shown above.
 
