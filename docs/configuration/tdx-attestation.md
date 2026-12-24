@@ -266,11 +266,11 @@ EOF
 
 KBS writes its built-in policy only when this file is missing, so it uses this one from its first start. The last two conditions require the grade of Trustee's `default` attestation policy, the one patched above; Trustee names it `default@sha384:<digest of the policy>` in its result. KBS reads the file at each request, so a change applies from the next attestation.
 
-The policy releases every resource in this KBS to any TD graded `affirming`. That fits the test resource; keep real secrets, such as data or model keys, out of this KBS, or give them rules of their own.
+The policy releases every resource in this KBS to any TD graded `affirming`. That fits the test resource; keep real secrets, such as data or model keys, out of this KBS, or first limit this rule to the test resource's path (`data["resource-path"]`), then add rules for the others. Rego releases a resource when any `allow` rule matches, so a stricter rule added next to this one does not protect anything.
 
 #### Keep the AS and RVPS off the network
 
-The resource policy trusts the grade of the AS, so only KBS may reach the AS and RVPS. Neither asks for a login: through the AS port (`50004`), anyone can replace the attestation policy, for example with one that grades every TD `affirming`; through the RVPS port (`50003`), anyone can add reference values of their own. The Compose file publishes both ports on every address of the Trustee host. KBS does not use them: it reaches the AS and RVPS over the Compose network. In `docker-compose.yml`, bind both ports to loopback, or remove the two `ports` entries:
+The resource policy trusts the grade of the AS, so only KBS may reach the AS, and only the AS may reach RVPS. Neither asks for a login: through the AS port (`50004`), anyone can replace the attestation policy, for example with one that grades every TD `affirming`; through the RVPS port (`50003`), anyone can add reference values of their own. The Compose file publishes both ports on every address of the Trustee host. Neither KBS nor the AS uses them: KBS reaches the AS, and the AS reaches RVPS, over the Compose network. In `docker-compose.yml`, bind both ports to loopback, or remove the two `ports` entries; removing them is stricter, because loopback still lets local users of the Trustee host in:
 
 ```yaml
   as:
