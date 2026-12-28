@@ -18,7 +18,7 @@ The Headlamp plugin bundle, `roles/headlamp/files/plugins/enterprise-ai/main.js`
 
 ## Third-party software installed by this toolkit
 
-Toolkit Manager does not include third-party binaries, container images, Helm charts or AI models. When you deploy it, it downloads them from their publishers onto your system: Kubernetes and its components through Kubespray, container images, Helm charts, Python packages from PyPI and Ansible collections from Ansible Galaxy. Each one is provided under its own license, and by deploying it you accept that license.
+Toolkit Manager does not include third-party binaries, container images, Helm charts or AI models. When you deploy it, it downloads them from their publishers onto your system: Kubernetes and its components through Kubespray, container images, Helm charts, Python packages from PyPI, Ansible collections among them (bundled in the ansible package). Each one is provided under its own license, and by deploying it you accept that license.
 
 Most are under permissive open-source licenses. Some have other terms:
 

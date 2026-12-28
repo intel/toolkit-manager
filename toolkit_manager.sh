@@ -908,14 +908,27 @@ _ensure_collections() {
     export ANSIBLE_COLLECTIONS_PATH="${dest}:${ANSIBLE_COLLECTIONS_PATH:-$HOME/.ansible/collections:/usr/share/ansible/collections}"
     local name want have stale=false
     while IFS='|' read -r name want; do
+        # A GitHub tag archive has galaxy.yml, not MANIFEST.json.
         have=$("$VENV/bin/python3" -c 'import json,sys; print(json.load(open(sys.argv[1]))["collection_info"]["version"])' \
-            "$dest/ansible_collections/${name//.//}/MANIFEST.json" 2>/dev/null)
+            "$dest/ansible_collections/${name//.//}/MANIFEST.json" 2>/dev/null \
+            || yq -r '.version' "$dest/ansible_collections/${name//.//}/galaxy.yml" 2>/dev/null || true)
         [[ -n "$want" && "$have" != "$want" ]] && stale=true
     done < <(yq -r '.collections[] | [.name, (.version // "")] | join("|")' "$req")
     [[ $stale == true ]] || return 0
     infon "Installing Ansible collections"
-    _quiet "$VENV/bin/ansible-galaxy" collection install -r "$req" --force -p "$dest" \
-        || err "ansible-galaxy collection install failed (network/proxy issue?)."
+    _quiet "$VENV/bin/ansible-galaxy" collection install -r "$req" --force -p "$dest" && return 0
+    warn "ansible-galaxy collection install failed — falling back to GitHub tag archives."
+    local dir
+    while IFS='|' read -r name want; do
+        [[ -n "$want" ]] || continue
+        dir="$dest/ansible_collections/${name//.//}"
+        infon "Installing Ansible collection ${name} ${want} from GitHub"
+        rm -rf "$dir" && mkdir -p "$dir"
+        _quiet _download "https://github.com/ansible-collections/${name}/archive/refs/tags/${want}.tar.gz" "$dir.tar.gz" \
+            && tar -xzf "$dir.tar.gz" -C "$dir" --strip-components=1 \
+            || err "Ansible collection ${name} ${want} could not be installed from Galaxy or GitHub (network/proxy issue?)."
+        rm -f "$dir.tar.gz"
+    done < <(yq -r '.collections[] | [.name, (.version // "")] | join("|")' "$req")
 }
 
 # ensure_deps: verify host prerequisites, then venv + pip + collections.
