@@ -1,0 +1,8 @@
+{
+  "name": "elliptic-unused-stub",
+  "version": "0.0.0",
+  "description": "Stand-in for elliptic (CVE-2025-14505, no fix): only reachable via the unused crypto polyfill",
+  "main": "index.js",
+  "license": "Apache-2.0",
+  "private": true
+}
