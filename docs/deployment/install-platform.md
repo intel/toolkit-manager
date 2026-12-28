@@ -22,10 +22,11 @@ The installer sets up these layers automatically, each on top of the one before:
 
 You run **one command** and it installs every layer the target needs. `./toolkit_manager.sh show` lists every layer and component.
 
-**Intel GPUs (Arc Pro B-Series / B70 and other Xe GPUs).** The `intel_gpu_plugin` platform
+**Intel GPUs (Arc Pro B-Series / B70 and other Xe GPUs, including display-less Xe accelerator cards).** The `intel_gpu_plugin` platform
 component installs the [Intel GPU device plugin](https://github.com/intel/intel-device-plugins-for-kubernetes)
 (v0.37.1) when Node Feature Discovery labels a node with an Intel GPU
-(`feature.node.kubernetes.io/pci-0300_8086.present` or `pci-0380_8086.present`). It runs
+(`feature.node.kubernetes.io/pci-0300_8086.present`, `pci-0380_8086.present`, or `pci-1200_8086.present`
+for cards that report PCI class 1200, "processing accelerator"). It runs
 only on those nodes (in its own `intel-gpu-plugin` namespace, tolerating their taints), waits until they advertise
 `gpu.intel.com/xe`, and is skipped on CPU-only clusters — so the inference layer's GPU runtimes
 (`vllm-xpu`) can schedule right after. It is never installed on OpenShift.
@@ -36,6 +37,9 @@ Set `intel_gpu_plugin_enabled: false` to turn it off.
   Operator) stops the install: two plugins on one node fight over the kubelet's socket.
 - The GPU runtimes request `gpu.intel.com/xe`. A node that advertises only `gpu.intel.com/i915`,
   or nothing (an integrated GPU, no driver), gets a warning at install and fails `validate`.
+- To let the LLM and the reranker share a card, set `intel_gpu_plugin_shared_dev_num: 2` (containers per card,
+  default `1`) and `intel_gpu_plugin_allocation_policy: packed` in `global_config.yaml`. Sharing isolates neither
+  memory nor faults: the `--gpu-memory-utilization` of the models on a card must add up to less than 1.
 - No driver install is involved: the `xe` kernel driver is in the Linux kernel, and the
   userspace stack ships in the model runtime's image.
 

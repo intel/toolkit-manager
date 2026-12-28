@@ -66,7 +66,10 @@
             _intel_gpu_src: "{{ _intel_gpu_docs | selectattr('kind', 'equalto', 'DaemonSet') | first }}"
             _intel_gpu_ds: >-
               {{ _intel_gpu_src | combine({'spec': {'template': {'spec': {
-                   'containers': [_intel_gpu_src.spec.template.spec.containers[0] | combine({'image': intel_gpu_plugin_image})],
+                   'containers': [_intel_gpu_src.spec.template.spec.containers[0] | combine({
+                     'image': intel_gpu_plugin_image,
+                     'args': ['-shared-dev-num=' ~ intel_gpu_plugin_shared_dev_num,
+                              '-allocation-policy=' ~ intel_gpu_plugin_allocation_policy]})],
                    'tolerations': intel_gpu_plugin_tolerations,
                    'affinity': {'nodeAffinity': {'requiredDuringSchedulingIgnoredDuringExecution': {
                      'nodeSelectorTerms': intel_gpu_plugin_node_selector_terms}}}}}}}, recursive=true) }}
