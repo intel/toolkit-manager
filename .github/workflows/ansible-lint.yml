@@ -52,6 +52,17 @@ jobs:
       - name: Install ansible-lint
         run: pip install --disable-pip-version-check "ansible-lint==26.8.0"
 
+      # From GitHub tags (not Galaxy) because lint runs --offline; same
+      # fallback as _ensure_collections in toolkit_manager.sh.
+      - name: Install collections
+        shell: bash
+        run: |
+          yq -r '.collections[] | .name + "," + .version' collections/requirements.yml |
+            while IFS=, read -r name version; do
+              ansible-galaxy collection install --offline \
+                "git+https://github.com/ansible-collections/${name}.git,${version}"
+            done
+
       # Style-only rule families are skipped: unfiltered they produced 1158
       # findings here, of which 5 were substantive. name[casing] alone
       # accounted for 766 of them, fighting this repo's deliberate
@@ -59,6 +70,6 @@ jobs:
       # and command-shell risk.
       - name: Run ansible-lint
         run: >-
-          ansible-lint --nocolor
+          ansible-lint --nocolor --offline
           --skip-list name,var-naming,fqcn,yaml,jinja,key-order
           roles/ playbooks/
