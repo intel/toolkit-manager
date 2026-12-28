@@ -1,0 +1,12 @@
+# Managed by Toolkit Manager (nfs_storage role): NFS over TLS.
+# The paths are tlshd's own: it sees {{ nfs_tls_dir }} as /etc (systemd drop-in 10-nfs-tls.conf).
+# ktls-utils before 0.10 ignores x509.truststore and reads the same file as the system's CA list.
+[authenticate.client]
+x509.truststore=/etc/ssl/certs/ca-certificates.crt
+x509.certificate=/etc/cert.pem
+x509.private_key=/etc/key.pem
+
+[authenticate.server]
+x509.truststore=/etc/ssl/certs/ca-certificates.crt
+x509.certificate=/etc/cert.pem
+x509.private_key=/etc/key.pem

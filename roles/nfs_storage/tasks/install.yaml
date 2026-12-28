@@ -66,6 +66,50 @@
       (kubectl delete storageclass {{ nfs_storageclass_name }}) — deleting it does not
       touch volumes already bound through it — and install again.
 
+# The export could have been removed by hand, so check the class too: with the
+# other setting, no new volume could be mounted.
+- name: "nfs_storage | Refuse a StorageClass made with the other nfs_tls_enabled"
+  ansible.builtin.assert:
+    that:
+      - not _nfs_sc_present | bool
+        or ('xprtsec=mtls' in (_nfs_sc_existing.resources[0].mountOptions | default([]))) == (nfs_tls_enabled | bool)
+    fail_msg: >-
+      StorageClass '{{ nfs_storageclass_name }}' was made with nfs_tls_enabled:
+      {{ (not nfs_tls_enabled | bool) | lower }}. Set it back, or move the data off the volumes, delete them, tear
+      the storage component down and install it again.
+
+# Teardown keeps the volumes (Retain). One without TLS would connect in the
+# clear, and a TLS volume on the same node could then share that connection.
+# So the volumes left must match the setting, whichever way it was changed.
+- name: "nfs_storage | List the PersistentVolumes"
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: PersistentVolume
+  register: _nfs_pvs
+
+- name: "nfs_storage | Refuse volumes of this server made with the other nfs_tls_enabled"
+  ansible.builtin.assert:
+    that: _nfs_other_pvs | length == 0
+    fail_msg: >-
+      These volumes of {{ nfs_server | trim }} were made {{ 'without' if nfs_tls_enabled | bool else 'with' }} TLS:
+      {{ _nfs_other_pvs | join(', ') }}.
+      {{ "They can't be mounted with nfs_tls_enabled: true." if nfs_tls_enabled | bool
+         else 'Next to new volumes without TLS, their data could travel unencrypted.' }}
+      Move their data and delete them (kubectl delete pv; the files stay in {{ nfs_path }}), or set
+      nfs_tls_enabled: {{ (not nfs_tls_enabled | bool) | lower }}.
+    quiet: true
+  vars:
+    _nfs_other_pvs: >-
+      {%- set found = [] -%}
+      {%- for pv in _nfs_pvs.resources | default([]) -%}
+      {%-   set source = pv.spec.nfs.server | default((pv.spec.csi.volumeAttributes | default({})).server | default('')) -%}
+      {%-   if source == nfs_server | trim
+               and ('xprtsec=mtls' in pv.spec.mountOptions | default([])) != (nfs_tls_enabled | bool) -%}
+      {%-     set _ = found.append(pv.metadata.name) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ found }}
+
 - name: "nfs_storage | Already installed — skip"
   when: _nfs_release_present | bool and _nfs_sc_present | bool
   ansible.builtin.debug:
@@ -175,7 +219,7 @@
         set -e
         MNT=$(mktemp -d /tmp/nfs-test.XXXXXX)
         trap "umount -f '$MNT' 2>/dev/null; rmdir '$MNT' 2>/dev/null" EXIT
-        mount -t nfs {{ nfs_server | trim }}:{{ nfs_path }} "$MNT"
+        mount -t nfs {{ '-o xprtsec=mtls ' if nfs_tls_enabled | bool else '' }}{{ nfs_server | trim }}:{{ nfs_path }} "$MNT"
         touch "$MNT/.nfs-test-$$"
         rm -f "$MNT/.nfs-test-$$"
         echo "NFS mount test passed"
@@ -395,6 +439,8 @@
     #   mountOptions: nfsvers=4.1  — what every node negotiates anyway, and
     #                                asking for it explicitly keeps sessions and
     #                                locking out of the v4.0 path
+    #   mountOptions: xprtsec=mtls — with nfs_tls_enabled: TLS, both ends show a
+    #                                certificate; the mount fails without it
     #   volumeBindingMode:         — an NFS export has no topology to wait for,
     #     Immediate                  and binding late only defers provisioning
     #                                failures to scheduling time
@@ -404,6 +450,23 @@
     #   subDir: ${pv.metadata.name} — the driver's own default, stated explicitly
     #                                so the layout on the export does not depend
     #                                on it
+    # The driver mounts the export itself to take or delete a snapshot and to
+    # delete a volume, without the StorageClass's mountOptions; it reads them from
+    # this Secret instead (csi-driver-nfs docs/driver-parameters.md). It holds
+    # nothing secret.
+    - name: "nfs_storage | Create the mount options Secret for snapshots and deletions"
+      when: nfs_tls_enabled | bool
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: "{{ nfs_tls_mount_options_secret }}"
+            namespace: "{{ nfs_csi_namespace }}"
+          stringData:
+            mountOptions: "{{ _nfs_mount_options | join(',') }}"
+
     - name: "nfs_storage | Create StorageClass"
       kubernetes.core.k8s:
         state: present
@@ -414,14 +477,14 @@
             name: "{{ nfs_storageclass_name }}"
             annotations: "{{ {'storageclass.kubernetes.io/is-default-class': 'true'} if nfs_storageclass_default else {} }}"
           provisioner: nfs.csi.k8s.io
-          parameters:
-            server: "{{ nfs_server | trim }}"
-            share: "{{ nfs_path }}"
-            subDir: "${pv.metadata.name}"
+          parameters: >-
+            {{ {'server': nfs_server | trim, 'share': nfs_path, 'subDir': '${pv.metadata.name}'}
+               | combine({'csi.storage.k8s.io/provisioner-secret-name': nfs_tls_mount_options_secret,
+                          'csi.storage.k8s.io/provisioner-secret-namespace': nfs_csi_namespace}
+                         if nfs_tls_enabled | bool else {}) }}
           reclaimPolicy: Retain
           volumeBindingMode: Immediate
-          mountOptions:
-            - nfsvers=4.1
+          mountOptions: "{{ _nfs_mount_options }}"
 
     # ── Create VolumeSnapshotClass ───────────────────────────────────────
     #
@@ -440,6 +503,10 @@
             name: "{{ nfs_snapshot_class_name }}"
           driver: nfs.csi.k8s.io
           deletionPolicy: Delete
+          parameters: >-
+            {{ {'csi.storage.k8s.io/snapshotter-secret-name': nfs_tls_mount_options_secret,
+                'csi.storage.k8s.io/snapshotter-secret-namespace': nfs_csi_namespace}
+               if nfs_tls_enabled | bool else {} }}
       when: nfs_install_snapshot_class | bool
 
     - name: "nfs_storage | ━━━ DONE: NFS CSI Storage ━━━"
@@ -450,6 +517,7 @@
           - "  StorageClass: {{ nfs_storageclass_name }} (provisioner: nfs.csi.k8s.io, default={{ nfs_storageclass_default }})"
           - "  VolumeSnapshotClass: {{ nfs_snapshot_class_name }}"
           - "  CSI snapshot support: enabled"
+          - "  NFS over TLS: {{ 'enabled' if nfs_tls_enabled | bool else 'disabled' }}"
 
 # ─── Leave exactly one default StorageClass ─────────────────────────────
 #

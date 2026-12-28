@@ -1,0 +1,9 @@
+# Managed by Toolkit Manager (nfs_storage role): tlshd, and only tlshd, sees {{ nfs_tls_dir }} as /etc.
+# - The CA list there is the NFS CA alone. ktls-utils before 0.10 trusts every CA of the system, and the server doesn't
+#   check a client's name, so a certificate from any public CA would do.
+# - tlshd looks up the name of the peer's address and checks the certificate against it. The names come from the
+#   hosts file there (the installer's inventory), not from DNS.
+# The whole directory, not single files: a bind mount over one file is gone, without an error, as soon as the system
+# replaces that file (update-ca-certificates, an edit of /etc/hosts).
+[Service]
+BindReadOnlyPaths={{ nfs_tls_dir }}:/etc
