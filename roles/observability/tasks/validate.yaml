@@ -99,36 +99,6 @@
         fail_msg: "Loki StatefulSet has no ready replicas"
         success_msg: "Loki ready ({{ _obs_loki_sts.resources[0].status.readyReplicas | default(0) }} replicas)"
 
-    # ── Tempo ─────────────────────────────────────────────────────────────────────
-
-    - name: "observability | Check Tempo release"
-      kubernetes.core.helm_info:
-        name: tempo
-        release_namespace: "{{ observability_namespace }}"
-      register: _obs_tempo_release
-
-    - name: "observability | Assert Tempo is installed"
-      ansible.builtin.assert:
-        that: _obs_tempo_release.status is defined
-        fail_msg: "Tempo is not installed in {{ observability_namespace }}"
-        success_msg: "Tempo release found"
-
-    - name: "observability | Check Tempo StatefulSet"
-      kubernetes.core.k8s_info:
-        api_version: apps/v1
-        kind: StatefulSet
-        name: tempo
-        namespace: "{{ observability_namespace }}"
-      register: _obs_tempo_sts
-
-    - name: "observability | Assert Tempo is ready"
-      ansible.builtin.assert:
-        that:
-          - _obs_tempo_sts.resources | length > 0
-          - (_obs_tempo_sts.resources[0].status.readyReplicas | default(0) | int) >= 1
-        fail_msg: "Tempo StatefulSet has no ready replicas"
-        success_msg: "Tempo ready ({{ _obs_tempo_sts.resources[0].status.readyReplicas | default(0) }} replicas)"
-
     # ── OTel Collector ────────────────────────────────────────────────────────────
 
     - name: "observability | Check OTel Collector release"
@@ -207,8 +177,8 @@
 
     - name: "observability | olm | Assert the datasources are synced to Grafana"
       ansible.builtin.assert:
-        that: _obs_os_synced | sort == ['loki', 'prometheus', 'tempo']
-        fail_msg: "Datasources synced to Grafana: {{ _obs_os_synced | join(', ') or 'none' }}; expected loki, prometheus, tempo"
+        that: _obs_os_synced | sort == ['loki', 'prometheus']
+        fail_msg: "Datasources synced to Grafana: {{ _obs_os_synced | join(', ') or 'none' }}; expected loki, prometheus"
         success_msg: "Datasources synced: {{ _obs_os_synced | join(', ') }}"
       vars:
         _obs_os_synced: >-

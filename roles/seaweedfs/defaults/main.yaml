@@ -3,14 +3,14 @@
 # SeaweedFS Role Defaults
 # =============================================================================
 # Deploys SeaweedFS as the S3-compatible object store for platform consumers
-# (Loki, Tempo, …). Ported from the erag app_edp SeaweedFS install: same
+# (Loki, Langfuse, …). Ported from the erag app_edp SeaweedFS install: same
 # chart and version, a single replica of every component.
 #
 # This is a separate instance from erag's EDP SeaweedFS (release/namespace
 # "seaweedfs"). The release name must differ from erag's: the chart creates
 # cluster-scoped RBAC named after the release.
 #
-# It runs in the observability namespace next to Loki/Tempo. That namespace
+# It runs in the observability namespace next to Loki. That namespace
 # and its labels (PSS, Istio) are owned by the observability role: this role
 # never labels or deletes it, and removes only its own resources on teardown.
 # In any other namespace it only adds the Istio ambient label.

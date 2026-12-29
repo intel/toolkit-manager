@@ -1,10 +1,10 @@
-# Observability: Grafana, Prometheus, Loki and Tempo
+# Observability: Grafana, Prometheus and Loki
 
 [← Docs index](../README.md)
 
 The `observability` component (on by default, `observability_enabled`) installs
-Prometheus (metrics), Loki (logs), Tempo (traces) and Grafana, with the three
-already added to Grafana as data sources. They run in the `monitoring` namespace.
+Prometheus (metrics), Loki (logs) and Grafana, with both already added to
+Grafana as data sources. They run in the `monitoring` namespace.
 This page covers reaching Grafana and signing in.
 
 ## Open Grafana

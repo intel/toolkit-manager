@@ -24,7 +24,7 @@ Most are under permissive open-source licenses. Some have other terms:
 
 | Software | License |
 |---|---|
-| Grafana, Grafana Loki, Grafana Tempo (observability) | AGPL-3.0 |
+| Grafana, Grafana Loki (observability) | AGPL-3.0 |
 | Ansible, ansible-core and the `kubernetes.core` collection (deploy host) | GPL-3.0-or-later |
 | FRRouting (in the MetalLB speaker) | GPL-2.0-or-later |
 | BusyBox (short-lived check pods) | GPL-2.0 |

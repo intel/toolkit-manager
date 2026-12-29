@@ -29,7 +29,7 @@ export const ABOUT = {
     {
       icon: 'mdi:chart-line',
       title: 'Observability',
-      text: 'Prometheus, Grafana, Loki and Tempo for metrics, logs and traces; Langfuse for LLM tracing.',
+      text: 'Prometheus, Grafana and Loki for metrics and logs; Langfuse for LLM tracing.',
     },
     {
       icon: 'mdi:console',

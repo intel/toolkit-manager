@@ -68,7 +68,7 @@ Terms used across this documentation, in alphabetical order.
 
 **RWX (ReadWriteMany).** A volume access mode allowing several nodes to mount the same volume. Required for multi-node deployments, since model weights must be readable from every node.
 
-**SeaweedFS.** S3-compatible object storage, the default backend for Loki logs, Tempo traces, and Langfuse data (`object_store_backend: seaweedfs`).
+**SeaweedFS.** S3-compatible object storage, the default backend for Loki logs and Langfuse data (`object_store_backend: seaweedfs`).
 
 **Storage backend.** Where persistent data lives: `local-path` (single node), `nfs`, `ceph`, `netapp-trident`, or `custom` (a StorageClass your own CSI driver already provides). Set with `storage_backend`.
 

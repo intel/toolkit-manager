@@ -2,7 +2,7 @@
 # =============================================================================
 # Object Store — Public Interface
 # =============================================================================
-# This is the ONLY set of variables that consumer roles (Loki, Tempo, …)
+# This is the ONLY set of variables that consumer roles (Loki, Langfuse, …)
 # should reference. They are backend-agnostic — set at runtime by whichever
 # backend role is active (seaweedfs, rustfs, …).
 #
@@ -44,12 +44,6 @@ object_store_loki_buckets:
   - loki-chunks
   - loki-ruler
 
-# Tempo (trace chunks)
-object_store_tempo_access_key: "tempo"
-object_store_tempo_secret_key: ""
-object_store_tempo_buckets:
-  - tempo-traces
-
 # Langfuse (trace/media blobs). Registered even when Langfuse is disabled, so
 # enabling it later needs no platform re-install.
 object_store_langfuse_access_key: "langfuse"
@@ -67,11 +61,6 @@ object_store_consumers:
     access_key: "{{ object_store_loki_access_key }}"
     secret_key: "{{ object_store_loki_secret_key }}"
     buckets: "{{ object_store_loki_buckets }}"
-
-  - name: tempo
-    access_key: "{{ object_store_tempo_access_key }}"
-    secret_key: "{{ object_store_tempo_secret_key }}"
-    buckets: "{{ object_store_tempo_buckets }}"
 
   - name: langfuse
     access_key: "{{ object_store_langfuse_access_key }}"

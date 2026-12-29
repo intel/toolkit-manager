@@ -24,7 +24,7 @@
 #
 # 6. Add rustfs to observability's depends_on in configs/components.yaml.
 #
-# Consumer roles (Loki, Tempo) read the <backend>-credentials Secret.
+# Consumer roles (Loki, Langfuse) read the <backend>-credentials Secret.
 # =============================================================================
 
 - name: "object_store | Interface role — no tasks"
