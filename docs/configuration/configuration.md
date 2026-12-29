@@ -337,6 +337,13 @@ the service that sets up the TLS connections, on every node. There is nothing to
   certificates). With an expired certificate, a node's volumes keep working until its connection
   drops (a restart, for example), and then hang until the certificate is renewed. `validate storage`
   fails from 30 days before the end.
+- **With a Linux kernel older than 6.13, a node's volumes can hang after the NFS server restarts** or drops
+  the connection, until you reboot that node. It happens only if the node has unsent writes at that moment,
+  and `validate storage` doesn't detect it. On the node, `dmesg` shows `nfs: server ... not responding`
+  and no `OK` after it. The cause is a kernel bug, fixed in Linux 6.13
+  ([commit](https://github.com/torvalds/linux/commit/675d4566e599)); Ubuntu 24.04's standard kernel is 6.8.
+  Avoid restarting the NFS server or its node, or running `teardown storage` or `install storage`, while
+  pods write to the volumes.
 - **A removed node keeps a valid certificate** until it expires. `remove-node` takes the node's address
   off the server's list (unless you set `nfs_export_clients` yourself), so it can't mount the storage
   from that address. If you no longer trust the node, replace the certificate authority: delete
