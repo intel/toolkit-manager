@@ -64,7 +64,7 @@ observability_enabled: true               # Grafana, Prometheus, Loki, Tempo
 # observability_prometheus_storage_size: "50Gi"
 metrics_server_enabled: true              # kubectl top, Headlamp CPU/memory; skipped if the cluster has one
 headlamp_enabled: true                    # Kubernetes web UI, Keycloak sign-in; skipped on OpenShift, and on BYO until set up (docs/deploy/headlamp.md)
-keda_enabled: false                       # event-driven autoscaling (Custom Metrics Autoscaler on OpenShift)
+keda_enabled: true                        # autoscaling on Prometheus metrics (Custom Metrics Autoscaler on OpenShift)
 velero_enabled: false                     # backup and restore; needs CSI-snapshot storage
 kata_containers_enabled: false            # microVM runtime for the Agent Sandbox (agent-toolkit)
 kata_runtime: "kata-fc"                   # kata-fc | kata-qemu | both

@@ -167,7 +167,7 @@ is left as it is (or commented out).
 | `observability_prometheus_retention`, `observability_prometheus_storage_size` | How long Prometheus keeps metrics (default `30d`) and its disk size (default `50Gi`) |
 | `metrics_server_enabled` | Node and pod CPU/memory figures (`kubectl top`, Headlamp). Default `true`; skipped if the cluster already has one |
 | `headlamp_enabled` | Headlamp, the Kubernetes web UI, with Keycloak sign-in. Default `true`. Skipped on OpenShift, and on a BYO cluster in `apiserver` mode until `headlamp_byo_apiserver_trusted: true`. In path mode the bare domain redirects to it — see [Headlamp](headlamp.md) |
-| `keda_enabled` | KEDA event-driven autoscaling (on OpenShift: the Custom Metrics Autoscaler). Default `false` |
+| `keda_enabled` | KEDA (on OpenShift: the Custom Metrics Autoscaler). The chatbot layer's HPAs (`hpa_enabled`) and autoscaled models scale on Prometheus metrics through it. Default `true` |
 | `velero_enabled` | Whether the backup mechanism (Velero) is deployed. Default `false`; needs snapshot-capable storage (`nfs` or `ceph`) |
 | `kata_containers_enabled`, `kata_runtime` | Kata Containers microVM runtime for the Agent Toolkit sandbox. Default `false`; runtime `kata-fc` (Firecracker, default), `kata-qemu` or `both` — see [Kata Containers](#kata-containers) |
 | `storage_backend` | Where persistent data lives: `local-path` (default), `nfs`, `ceph`, `netapp-trident` or `custom`. Must be shared storage for multi-node — see [Storage](#storage) |

@@ -122,7 +122,7 @@ github.com/intel/toolkit-manager            <- start here; run all commands from
 | 7 | **PostgreSQL (CNPG)** | Managed database for Keycloak, LiteLLM, Langfuse |
 | 8 | **Keycloak** | OIDC/OAuth2 identity provider — single sign-on, roles, and the tokens API clients send |
 | 9 | **SeaweedFS** | S3-compatible object store for logs (Loki), traces (Tempo) and Langfuse |
-| 10 | **Observability** | Prometheus + Grafana + Loki + Tempo + OpenTelemetry + Prometheus Adapter |
+| 10 | **Observability** | Prometheus + Grafana + Loki + Tempo + OpenTelemetry |
 | 11 | **Envoy AI Gateway** | AI-aware routing — token-based load balancing, model-level rate limiting |
 | 12 | **KServe** | Model serving platform — InferenceService & LLMInferenceService CRDs |
 | 13 | **LiteLLM** | OpenAI-compatible proxy — virtual keys with budgets (with `auth_type: litellm_vkey`, or `litellm_enabled: true`) |

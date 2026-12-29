@@ -14,7 +14,7 @@ from conftest import cfg
 from k8s_helper import is_openshift, skip_unless_installed
 
 pytestmark = skip_unless_installed(
-    "not cfg.get('keda_enabled', False) or is_openshift()",
+    "not cfg.get('keda_enabled', True) or is_openshift()",
     reason="KEDA not installed by the platform (keda_enabled is false, or OpenShift's Custom Metrics Autoscaler)"
 )
 

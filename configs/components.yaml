@@ -239,7 +239,7 @@ components:
   # Prometheus. On OpenShift it uses the Custom Metrics Autoscaler, which preflight checks.
   - name: keda
     layer: platform
-    enabled: "{{ keda_enabled | default(false) | bool }}"
+    enabled: "{{ keda_enabled | default(true) | bool }}"
     depends_on: [observability]
 
   # depends_on orders, it does not gate: a disabled observability component
