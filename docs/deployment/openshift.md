@@ -359,6 +359,9 @@ The requirements live in `configs/openshift_prerequisites.yaml`, one entry per r
 
 ## Known gaps
 
+> [!IMPORTANT]
+> Upgrading an existing installation to a newer release is not supported on OpenShift. The operators come from the marketplace, and a newer release may need other operators or versions. Tear down with the release that installed the stack, update the operators to match the new release's [Prerequisites](#prerequisites), then install it. Back up any data you need first: teardown can delete it.
+
 What the installer does not cover on OpenShift yet. None of it stops an install or a teardown.
 
 | Area | Today | Needed | Blocking |

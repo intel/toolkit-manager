@@ -369,6 +369,15 @@
                      + ([{'name': 'grafana-sso', 'secret': {'secretName': 'grafana-sso'}}] if observability_grafana_sso | bool else []) }}
                 containers: "{{ [_obs_os_grafana_container] + _obs_os_sidecar_containers }}"
 
+# Earlier releases created it; validation expects only the datasources below.
+- name: "observability | olm | Remove the Tempo datasource of earlier releases"
+  kubernetes.core.k8s:
+    api_version: grafana.integreatly.org/v1beta1
+    kind: GrafanaDatasource
+    name: tempo
+    namespace: "{{ observability_namespace }}"
+    state: absent
+
 - name: "observability | olm | Datasources (same uids as on K8s)"
   kubernetes.core.k8s:
     state: present

@@ -16,6 +16,10 @@ and either goes ahead or refuses with the command that fixes the problem.
 > for every env in the checkout. A run only loads the repos its env's record names, so the old
 > folders are ignored and can be deleted once no env uses them.
 
+> [!IMPORTANT]
+> Upgrades are not supported on OpenShift: the operators come from the marketplace, and a newer
+> release may need other operators or versions. See [Known gaps](openshift.md#known-gaps).
+
 In short, to upgrade a solution layer such as the Intel® Chatbot Toolkit (`chatbot`):
 
 1. **Back up** the layer with the release that is installed now: `./run_backup.sh backup chatbot --env prod`
