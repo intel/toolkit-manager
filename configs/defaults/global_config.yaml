@@ -114,6 +114,10 @@ envoy_gateway_upgrade: true               # Envoy Gateway 1.10.0 with ListenerSe
 #   node-2: [/dev/nvme1n1]
 # rook_ceph_teardown_wipe_devices: false          # true: teardown wipes them; else blkdiscard -f first
 
+# Intel GPUs: let containers share a card. See docs/deployment/install-platform.md.
+# intel_gpu_plugin_shared_dev_num: 1              # containers per card; above 1: no memory or fault isolation
+# intel_gpu_plugin_allocation_policy: none        # none | balanced (spread) | packed (fill one card before the next)
+
 # NetApp ONTAP (storage_backend: netapp-trident): see docs/deployment/netapp-ontap.md.
 # ontap_management_lif: "10.0.0.100"      # cluster/SVM management LIF, TCP 443
 # ontap_data_lif: "10.0.0.101"            # NFS data LIF, TCP 2049 + 111
