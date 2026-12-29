@@ -37,9 +37,10 @@ Set `intel_gpu_plugin_enabled: false` to turn it off.
   Operator) stops the install: two plugins on one node fight over the kubelet's socket.
 - The GPU runtimes request `gpu.intel.com/xe`. A node that advertises only `gpu.intel.com/i915`,
   or nothing (an integrated GPU, no driver), gets a warning at install and fails `validate`.
-- To let the LLM and the reranker share a card, set `intel_gpu_plugin_shared_dev_num: 2` (containers per card,
-  default `1`) and `intel_gpu_plugin_allocation_policy: packed` in `global_config.yaml`. Sharing isolates neither
-  memory nor faults: the `--gpu-memory-utilization` of the models on a card must add up to less than 1.
+- By default each container gets a whole card. To let containers share one, set `intel_gpu_plugin_shared_dev_num`
+  (containers per card, default `1`) in `global_config.yaml`. `intel_gpu_plugin_allocation_policy` picks the card:
+  `packed` fills one before the next, `balanced` spreads, `none` (default) leaves it to Kubernetes. Sharing isolates
+  neither memory nor faults, so the workloads on a card must fit in its memory together.
 - No driver install is involved: the `xe` kernel driver is in the Linux kernel, and the
   userspace stack ships in the model runtime's image.
 
