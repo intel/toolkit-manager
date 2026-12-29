@@ -34,6 +34,22 @@
   register: _obs_prom_adapter_release
   failed_when: false
 
+- name: "observability | Remove Tempo"
+  ansible.builtin.include_tasks: legacy_tempo_helm.yaml
+
+# Both are skipped below when already installed, so they keep what an earlier
+# release gave them: the collector's traces pipeline and Grafana's Tempo datasource.
+- name: "observability | Tempo settings are left over"
+  ansible.builtin.debug:
+    msg: >-
+      Removed the Tempo an earlier release installed. The OTel Collector still exports
+      traces to it and Grafana still lists its datasource. Reinstall them: teardown
+      observability, then install observability.
+  when:
+    - _obs_tempo_ours | bool
+    - (_obs_otel_release.status is defined and _obs_otel_release.status is not none)
+      or (_obs_prom_release.status is defined and _obs_prom_release.status is not none)
+
 # ── Namespace: mesh and Pod Security ─────────────────────────────────────────
 
 # The apiserver calls the operator's admission webhook (10250) and the adapter's

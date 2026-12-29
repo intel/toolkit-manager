@@ -1,0 +1,32 @@
+---
+# =============================================================================
+# Observability — the Tempo earlier releases installed (Helm stack)
+# Install runs this too: SeaweedFS no longer registers a tempo identity, so a
+# Tempo that stays loses its S3 access and exits on its first object-store call.
+# Only ours goes: every earlier release stored traces in the tempo-traces bucket.
+# =============================================================================
+
+- name: "observability | Check Tempo release (earlier releases)"
+  kubernetes.core.helm_info:
+    name: tempo
+    release_namespace: "{{ observability_namespace }}"
+  register: _obs_tempo_check
+  failed_when: false
+
+- name: "observability | Tempo is ours"
+  ansible.builtin.set_fact:
+    _obs_tempo_ours: "{{ (_values.tempo | default({}, true)).storage.trace.s3.bucket | default('') == 'tempo-traces' }}"
+  vars:
+    _status: "{{ _obs_tempo_check.status | default({}, true) }}"
+    # release_values from kubernetes.core 6.3.0; earlier versions only return values.
+    _values: "{{ _status.release_values | default(_status['values'] | default({}), true) | default({}, true) }}"
+
+- name: "observability | Uninstall Tempo (earlier releases)"
+  kubernetes.core.helm:
+    name: tempo
+    release_namespace: "{{ observability_namespace }}"
+    state: absent
+    wait: "{{ helm_wait }}"
+    timeout: "{{ helm_timeout }}"
+  failed_when: false
+  when: _obs_tempo_ours | bool

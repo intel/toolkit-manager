@@ -117,22 +117,8 @@
 
     # ── Tempo (installed by earlier releases) ─────────────────────────────────
 
-    - name: "observability | Check Tempo release"
-      kubernetes.core.helm_info:
-        name: tempo
-        release_namespace: "{{ observability_namespace }}"
-      register: _obs_tempo_check
-      failed_when: false
-
     - name: "observability | Uninstall Tempo"
-      kubernetes.core.helm:
-        name: tempo
-        release_namespace: "{{ observability_namespace }}"
-        state: absent
-        wait: "{{ helm_wait }}"
-        timeout: "{{ helm_timeout }}"
-      failed_when: false
-      when: _obs_tempo_check.status is defined
+      ansible.builtin.include_tasks: legacy_tempo_helm.yaml
 
     # ── Loki ──────────────────────────────────────────────────────────────────
 
