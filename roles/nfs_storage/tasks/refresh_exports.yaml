@@ -56,6 +56,39 @@
   loop_control:
     label: "{{ item }} ({{ hostvars[item]['ansible_os_family'] | default('unknown') }})"
 
+# ─── NFS over TLS ─────────────────────────────────────────────────────────
+# Read from the export, which install, add-node and remove-node all reach.
+# Volumes keep the mount options they were created with, so changing the export
+# under them would cut them off.
+
+- name: "nfs_storage | exports | Read the current export"
+  ansible.builtin.command:
+    argv: [awk, -v, "p={{ nfs_path }}", '$1 == p {print; exit}', /etc/exports]
+  delegate_to: "{{ _nfs_target | trim }}"
+  become: true
+  changed_when: false
+  failed_when: false
+  register: _nfs_export_now
+
+- name: "nfs_storage | exports | Refuse to switch NFS over TLS on or off under existing volumes"
+  ansible.builtin.assert:
+    that: >-
+      _nfs_export_now.stdout | trim | length == 0
+      or ('xprtsec=mtls' in _nfs_export_now.stdout) == ('xprtsec=mtls' in _nfs_export_options)
+    fail_msg: >-
+      nfs_tls_enabled is {{ nfs_tls_enabled | bool | lower }}, but {{ nfs_path }} on {{ _nfs_target | trim }} was
+      exported {{ 'with' if 'xprtsec=mtls' in _nfs_export_now.stdout else 'without' }} TLS. Existing volumes
+      would lose their storage. Set nfs_tls_enabled: {{ ('xprtsec=mtls' in _nfs_export_now.stdout) | lower }}
+      to keep it as it is. To change it, move the data off the volumes, delete them, tear the storage component
+      down and install it again. (Is the storage component not installed? Then delete the line from /etc/exports.)
+    quiet: true
+
+- name: "nfs_storage | exports | Set up NFS over TLS"
+  when:
+    - nfs_tls_enabled | bool
+    - not (_nfs_exports_only | default(false) | bool)
+  ansible.builtin.include_tasks: tls.yaml
+
 # ─── /etc/exports ─────────────────────────────────────────────────────────
 # The export line lists every node, not only _nfs_refresh_hosts.
 
@@ -88,7 +121,7 @@
   ansible.builtin.set_fact:
     _nfs_exports_line: >-
       {{ nfs_path }}
-      {% for c in (_nfs_export_clients | trim).split() %}{{ c }}({{ nfs_export_options }}){% if not loop.last %} {% endif %}{% endfor %}
+      {% for c in (_nfs_export_clients | trim).split() %}{{ c }}({{ _nfs_export_options }}){% if not loop.last %} {% endif %}{% endfor %}
 
 - name: "nfs_storage | exports | Configure /etc/exports"
   ansible.builtin.lineinfile:

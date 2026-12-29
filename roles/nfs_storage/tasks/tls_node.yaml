@@ -1,0 +1,143 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# One node's certificate and tlshd (_nfs_tls_node), included by tls.yaml.
+# nfs_tls_dir is laid out as an /etc: tlshd sees it as its own
+# (templates/tlshd-dropin.conf.j2).
+
+- name: "nfs_storage | tls | {{ _nfs_tls_node }} | Create the directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  delegate_to: "{{ _nfs_tls_node }}"
+  become: true
+  loop:
+    - "{{ nfs_tls_dir }}"
+    - "{{ nfs_tls_dir }}/ssl"
+    - "{{ nfs_tls_dir }}/ssl/certs"
+
+- name: "nfs_storage | tls | {{ _nfs_tls_node }} | CA certificate"
+  ansible.builtin.copy:
+    content: "{{ _nfs_tls_ca.content | b64decode }}"
+    dest: "{{ nfs_tls_dir }}/ssl/certs/ca-certificates.crt"
+    owner: root
+    group: root
+    mode: "0644"
+  delegate_to: "{{ _nfs_tls_node }}"
+  become: true
+
+# Asks for a new certificate when there is none, when it ends within
+# nfs_tls_renew_days, or when it isn't from this CA, for this key or for this
+# node's name and address. The key stays, so a renewal replaces one file and
+# tlshd never sees a certificate that doesn't fit its key.
+- name: "nfs_storage | tls | {{ _nfs_tls_node }} | Key and signing request"
+  ansible.builtin.shell: |
+    set -eu -o pipefail
+    umask 077
+    cd {{ nfs_tls_dir | quote }}
+    [ -s key.pem ] || { openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out key.pem.new; mv key.pem.new key.pem; }
+    if [ -s cert.pem ] \
+      && openssl x509 -in cert.pem -noout -checkend {{ (nfs_tls_renew_days | int) * 86400 }} >/dev/null \
+      && openssl verify -CAfile ssl/certs/ca-certificates.crt cert.pem >/dev/null 2>&1 \
+      && [ "$(openssl x509 -in cert.pem -noout -pubkey)" = "$(openssl pkey -in key.pem -pubout)" ] \
+      && openssl x509 -in cert.pem -noout -checkhost {{ _nfs_tls_node | quote }} | grep "does match" >/dev/null \
+      && openssl x509 -in cert.pem -noout -checkip {{ _nfs_tls_ips[_nfs_tls_node] | quote }} | grep "does match" >/dev/null
+    then
+      exit 0
+    fi
+    openssl req -new -key key.pem -subj {{ ('/CN=' ~ _nfs_tls_node) | quote }}
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ _nfs_tls_node }}"
+  become: true
+  register: _nfs_tls_csr
+  changed_when: _nfs_tls_csr.stdout | length > 0
+
+- name: "nfs_storage | tls | {{ _nfs_tls_node }} | Sign and install the certificate"
+  when: _nfs_tls_csr.stdout | length > 0
+  block:
+    # The names come from the inventory, not from the request.
+    - name: "nfs_storage | tls | {{ _nfs_tls_node }} | Sign"
+      ansible.builtin.shell: |
+        set -eu
+        umask 077
+        cd {{ nfs_tls_ca_dir | quote }}
+        openssl x509 -req -sha256 -days {{ nfs_tls_cert_days | int }} -CA ca.pem -CAkey ca.key \
+          -set_serial "0x$(openssl rand -hex 16)" -extfile <(printf '%s\n' \
+            {{ ('subjectAltName=DNS:' ~ _nfs_tls_node ~ ',IP:' ~ _nfs_tls_ips[_nfs_tls_node]) | quote }} \
+            'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature' \
+            'extendedKeyUsage=serverAuth,clientAuth')
+      args:
+        executable: /bin/bash
+        stdin: "{{ _nfs_tls_csr.stdout }}"
+      delegate_to: "{{ _nfs_target | trim }}"
+      become: true
+      changed_when: true
+      register: _nfs_tls_signed
+
+    - name: "nfs_storage | tls | {{ _nfs_tls_node }} | Certificate"
+      ansible.builtin.copy:
+        content: "{{ _nfs_tls_signed.stdout }}\n"
+        dest: "{{ nfs_tls_dir }}/cert.pem"
+        owner: root
+        group: root
+        mode: "0644"
+      delegate_to: "{{ _nfs_tls_node }}"
+      become: true
+
+- name: "nfs_storage | tls | {{ _nfs_tls_node }} | Create the tlshd drop-in directory"
+  ansible.builtin.file:
+    path: /etc/systemd/system/tlshd.service.d
+    state: directory
+    mode: "0755"
+  delegate_to: "{{ _nfs_tls_node }}"
+  become: true
+
+- name: "nfs_storage | tls | {{ _nfs_tls_node }} | tlshd configuration"
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  delegate_to: "{{ _nfs_tls_node }}"
+  become: true
+  loop:
+    - {src: tlshd.conf.j2, dest: "{{ nfs_tls_dir }}/tlshd.conf"}
+    - {src: tlshd-hosts.j2, dest: "{{ nfs_tls_dir }}/hosts"}
+    - {src: tlshd-nsswitch.conf.j2, dest: "{{ nfs_tls_dir }}/nsswitch.conf"}
+    - {src: tlshd-dropin.conf.j2, dest: /etc/systemd/system/tlshd.service.d/10-nfs-tls.conf}
+  loop_control:
+    label: "{{ item.dest }}"
+
+# tlshd reads the CA, the certificate and the hosts file at each handshake, but
+# its configuration and its /etc only at the start. Compare with the running
+# tlshd, not with what this run changed: an earlier run may have stopped before
+# the restart. Mounted volumes keep working meanwhile.
+- name: "nfs_storage | tls | {{ _nfs_tls_node }} | Check whether tlshd runs with this configuration"
+  ansible.builtin.shell: |
+    pid=$(systemctl show -p MainPID --value tlshd)
+    [ "${pid:-0}" != 0 ] || exit 0
+    [ "/proc/$pid/root/etc" -ef {{ nfs_tls_dir | quote }} ] || { echo old; exit 0; }
+    started=$(date -d "$(systemctl show -p ExecMainStartTimestamp --value tlshd)" +%s)
+    for f in {{ nfs_tls_dir | quote }}/{tlshd.conf,nsswitch.conf} /etc/systemd/system/tlshd.service.d/10-nfs-tls.conf; do
+      [ "$(stat -c %Y "$f")" -le "$started" ] || { echo old; exit 0; }
+    done
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ _nfs_tls_node }}"
+  become: true
+  changed_when: false
+  register: _nfs_tls_running
+
+- name: "nfs_storage | tls | {{ _nfs_tls_node }} | Run tlshd"
+  ansible.builtin.systemd_service:
+    name: tlshd
+    enabled: true
+    daemon_reload: true
+    state: "{{ 'restarted' if 'old' in _nfs_tls_running.stdout else 'started' }}"
+  delegate_to: "{{ _nfs_tls_node }}"
+  become: true

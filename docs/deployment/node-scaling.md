@@ -98,7 +98,7 @@ Check these before you run either command:
    1. Diffs `nodes.yaml` against the live cluster to find the new node(s), and checks SSH to them.
    2. Regenerates the inventory, then runs a pre-flight on the new node(s): not already joined, no Docker, API server and internet reachability (see [Safety](#safety)).
    3. Computes their kubelet CPU reservation, then runs Kubespray `scale.yml` for just the new node(s) and the control plane.
-   4. Finishes the node(s): the `workload-class` label (when `node_topology_enabled` is true), the NFS export (on `storage_backend: nfs`), a wait for `Ready` and for the node's DaemonSet pods (calico-node, kube-proxy, ...), and, when CPU pinning is on (`kubernetes_cpu_policy: nri-balloons` on a CPU cluster), the node's own `node.<NAME>` BalloonsPolicy. Existing nodes and running models are not touched.
+   4. Finishes the node(s): the `workload-class` label (when `node_topology_enabled` is true), the NFS export (on `storage_backend: nfs`; with `nfs_tls_enabled` also the node's certificate and `tlshd`), a wait for `Ready` and for the node's DaemonSet pods (calico-node, kube-proxy, ...), and, when CPU pinning is on (`kubernetes_cpu_policy: nri-balloons` on a CPU cluster), the node's own `node.<NAME>` BalloonsPolicy. Existing nodes and running models are not touched.
 
    Success ends with `Added and Ready: <node>` and the node shows `Ready` in `kubectl get nodes`.
 

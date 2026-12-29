@@ -1,0 +1,4 @@
+# Managed by Toolkit Manager (nfs_storage role): the names tlshd checks certificates against.
+{% for node, ip in _nfs_tls_ips.items() %}
+{{ ip }} {{ node }}
+{% endfor %}

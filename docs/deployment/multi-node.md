@@ -61,6 +61,8 @@ base_domain_name: "inteltoolkits.ai"
 
 With `nfs`, the installer turns the **first control-plane node** into an NFS server that exports `/data/nfs`. You don't need any external storage. To use another NFS server or path, set `nfs_server` and `nfs_path` in `nodes.yaml`.
 
+NFS traffic between the nodes is not encrypted unless `nfs_tls_enabled` is on, which is the default with Intel TDX. Decide before you install, because it can't be changed under existing volumes. See [NFS over TLS](../configuration/configuration.md#nfs-over-tls).
+
 For replicated block storage instead, use `ceph`. See [Configuration](../configuration/configuration.md#storage).
 
 ---

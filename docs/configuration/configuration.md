@@ -172,6 +172,7 @@ is left as it is (or commented out).
 | `kata_containers_enabled`, `kata_runtime` | Kata Containers microVM runtime for the Agent Toolkit sandbox. Default `false`; runtime `kata-fc` (Firecracker, default), `kata-qemu` or `both` — see [Kata Containers](#kata-containers) |
 | `storage_backend` | Where persistent data lives: `local-path` (default), `nfs`, `ceph`, `netapp-trident` or `custom`. Must be shared storage for multi-node — see [Storage](#storage) |
 | `storage_custom_storageclass`, `storage_custom_rwx` | `custom` only: the StorageClass to use (required), and `false` for a class several nodes cannot share (default `true`) |
+| `nfs_tls_enabled` | `nfs` only: encrypt NFS traffic between the nodes, and let only nodes with a certificate mount the storage. Default: on with `tdx_enabled: true`, otherwise off. Choose it before the first install — see [NFS over TLS](#nfs-over-tls) |
 | `object_store_backend` | S3 store for Loki, Tempo and Langfuse data: `seaweedfs` (default) or `external` — see [Object store](#object-store) |
 | `seaweedfs_volume_storage_size` | Size of the SeaweedFS data volume. Default `10Gi`; fixed after the first install |
 | `auth_type` | API authentication: `jwt` (default; Agent Toolkit: `litellm_vkey`). Leave it commented here: a value in this file overrides every layer's choice — see [API authentication](#api-authentication) |
@@ -305,6 +306,55 @@ it `false` only for a single-node-access class (such as EBS, `ceph-block` or hos
 you to one node, and the installer stops if it finds more. If it is wrong, `model-store` stays
 `Pending`; since the access mode cannot be changed, you then have to delete that volume claim by
 hand.
+
+### NFS over TLS
+
+NFS traffic is not encrypted by default: whoever controls the network between the nodes can read and
+change what the volumes hold. The service mesh doesn't cover it, because the nodes mount the volumes,
+not the pods. With `nfs_tls_enabled: true` the connection is encrypted (TLS 1.3), and the server only
+accepts nodes that show a certificate from this cluster:
+
+```yaml
+storage_backend: nfs
+nfs_tls_enabled: true      # default: on with tdx_enabled: true, otherwise off
+```
+
+The installer creates a certificate authority for NFS on the server node (its key stays there, in
+`/etc/nfs-tls-ca`), gives every node its own key and certificate in `/etc/tlshd`, and runs `tlshd`,
+the service that sets up the TLS connections, on every node. There is nothing to set up by hand.
+
+- **Needs:** Ubuntu 24.04 on every node (Ubuntu 22.04 has no `ktls-utils` package), and the NFS
+  server that the installer sets up. With your own server (`nfs_server`), the install stops: set
+  `nfs_tls_enabled: false` and protect that traffic another way. Every node must reach the server from
+  the IP address it has in `nodes.yaml`, and the server must have no other, unencrypted exports that
+  the nodes mount: the kernel can put both on one connection.
+- **Choose it before the first install.** Volumes keep the mount options they were created with, so
+  the installer refuses to change the setting while any of them is left. To change it, move the data off
+  the volumes, delete their claims and the volumes themselves (`kubectl get pv` lists them; a teardown
+  keeps them, also those shown as `Released`), tear the storage component down and install it again.
+- **Certificates last one year. Run `install storage` again in the last 90 days:** it renews every
+  certificate with less than 90 days left, without interrupting the volumes (earlier runs keep the
+  certificates). With an expired certificate, a node's volumes keep working until its connection
+  drops (a restart, for example), and then hang until the certificate is renewed. `validate storage`
+  fails from 30 days before the end.
+- **With a Linux kernel older than 6.13, a node's volumes can hang after the NFS server restarts** or drops
+  the connection, until you reboot that node. It happens only if the node has unsent writes at that moment,
+  and `validate storage` doesn't detect it. On the node, `dmesg` shows `nfs: server ... not responding`
+  and no `OK` after it. The cause is a kernel bug, fixed in Linux 6.13
+  ([commit](https://github.com/torvalds/linux/commit/675d4566e599)); Ubuntu 24.04's standard kernel is 6.8.
+  Avoid restarting the NFS server or its node, or running `teardown storage` or `install storage`, while
+  pods write to the volumes.
+- **A removed node keeps a valid certificate** until it expires. `remove-node` takes the node's address
+  off the server's list (unless you set `nfs_export_clients` yourself), so it can't mount the storage
+  from that address. If you no longer trust the node, replace the certificate authority: delete
+  `/etc/nfs-tls-ca` on the server node and run `install storage` again.
+- **The certificates are handed out over the installer's SSH connections, which don't check host keys
+  by default.** Someone who controls the network during `install` or `add-node` could pose as a node and
+  get its certificate. To rule that out for this step, put every node's verified host key into
+  `~/.ssh/known_hosts` on the installer machine and run
+  `ANSIBLE_HOST_KEY_CHECKING=True ./toolkit_manager.sh install storage --env <env>`.
+- **It protects the network, not the disk.** The data is stored unencrypted in `/data/nfs` on the
+  server node, next to the keys, unless that disk is encrypted.
 
 **Ceph settings:**
 

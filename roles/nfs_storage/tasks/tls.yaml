@@ -1,0 +1,159 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# =============================================================================
+# NFS over TLS — certificates and tlshd on every NFS node
+# =============================================================================
+# Included by refresh_exports.yaml before the export is written, so an install,
+# a re-run and add-node all go through it. The kernel encrypts the NFS
+# connection; tlshd (ktls-utils) does the handshake, on the server and on every
+# client. The NFS server is a client too: the CSI controller mounts the share.
+#
+# A CA made for NFS alone lives on the NFS server and its key never leaves it.
+# Each node makes its own key and sends only a signing request.
+# =============================================================================
+
+# The default single-node inventory gives localhost no ansible_host.
+- name: "nfs_storage | tls | Resolve the nodes and every node's address"
+  ansible.builtin.set_fact:
+    _nfs_tls_nodes: "{{ (_nfs_refresh_hosts + [_nfs_target | trim]) | unique }}"
+    _nfs_tls_ips: >-
+      {%- set ips = {} -%}
+      {%- for node in (groups['kube_control_plane'] | default([])) + (groups['kube_node'] | default([]))
+                      + _nfs_refresh_hosts + [_nfs_target | trim] -%}
+      {%-   set _ = ips.update({node: hostvars[node]['ansible_host']
+                                      | default('127.0.0.1' if node == 'localhost' else '')}) -%}
+      {%- endfor -%}
+      {{ ips }}
+
+# The certificate names the address clients mount, so the server has to be a
+# node of this cluster: the installer can't give an external server its certificate.
+- name: "nfs_storage | tls | Check the NFS server"
+  ansible.builtin.assert:
+    that:
+      - nfs_server | trim == hostvars[_nfs_target | trim]['ansible_host'] | default(_nfs_target | trim)
+      - "'xprtsec' not in nfs_export_options"
+    fail_msg: >-
+      nfs_tls_enabled needs the NFS server that the installer sets up (nfs_server is '{{ nfs_server | trim }}',
+      the server node is '{{ _nfs_target | trim }}'), and no xprtsec in nfs_export_options. For your own NFS
+      server, set nfs_tls_enabled: false and protect its traffic another way.
+    quiet: true
+
+# A certificate and the hosts file of tlshd need each node's address, not a name.
+- name: "nfs_storage | tls | Check the node addresses"
+  ansible.builtin.assert:
+    that: item.value is match('^([0-9]{1,3}[.]){3}[0-9]{1,3}$')
+    fail_msg: "nfs_tls_enabled needs an IPv4 address as {{ item.key }}'s ansible_host, not '{{ item.value }}'."
+    quiet: true
+  loop: "{{ _nfs_tls_ips | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+# The CA list path in templates/tlshd.conf.j2 is Debian's and Ubuntu's. Ubuntu
+# 22.04 can have a new enough kernel, but it has no ktls-utils package.
+- name: "nfs_storage | tls | Read the operating system, the kernel and the package list"
+  ansible.builtin.shell: |
+    if [ -e /etc/debian_version ]; then echo debian; else echo other; fi
+    uname -r
+    if apt-cache show ktls-utils >/dev/null 2>&1; then echo found; else echo missing; fi
+  delegate_to: "{{ item }}"
+  loop: "{{ _nfs_tls_nodes }}"
+  changed_when: false
+  register: _nfs_tls_os
+
+- name: "nfs_storage | tls | Check the operating system, the kernel and the package"
+  ansible.builtin.assert:
+    that:
+      - item.stdout_lines[0] == 'debian'
+      - item.stdout_lines[1] | regex_search('^[0-9]+[.][0-9]+') is version('6.5', '>=')
+      - item.stdout_lines[2] == 'found'
+    fail_msg: >-
+      NFS over TLS needs Ubuntu 24.04, or another Debian-based system with kernel 6.5 or newer and the package
+      ktls-utils, on every node. {{ item.item }} has kernel {{ item.stdout_lines[1] }}
+      {{- '' if item.stdout_lines[0] == 'debian' else ', another operating system' }}
+      {{- '' if item.stdout_lines[2] == 'found' else ', no ktls-utils in its package sources' }}.
+      With nfs_tls_enabled: false the storage installs, but NFS traffic between the nodes is not encrypted.
+    quiet: true
+  loop: "{{ _nfs_tls_os.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+# The NFS client keeps one connection per server and a new mount joins it,
+# whatever security that mount asks for: a TLS volume next to an unencrypted one
+# would travel in the clear, with no error.
+- name: "nfs_storage | tls | Look for unencrypted mounts of this server"
+  ansible.builtin.command:
+    argv:
+      - awk
+      - -v
+      - "s={{ nfs_server | trim }}:"
+      - -v
+      - "a=,addr={{ _nfs_tls_ips[_nfs_target | trim] }},"
+      - '(index($1, s) == 1 || index("," $4 ",", a)) && $3 ~ /^nfs/ && $4 !~ /xprtsec=mtls/ {print $2}'
+      - /proc/mounts
+  delegate_to: "{{ item }}"
+  become: true
+  loop: "{{ _nfs_tls_nodes }}"
+  changed_when: false
+  register: _nfs_tls_clear_mounts
+
+- name: "nfs_storage | tls | Refuse to mix encrypted and unencrypted mounts"
+  ansible.builtin.assert:
+    that: item.stdout_lines | length == 0
+    fail_msg: >-
+      {{ item.item }} still has unencrypted mounts of {{ nfs_server | trim }}
+      ({{ item.stdout_lines | join(', ') }}). Encrypted volumes would join that connection and travel
+      in the clear. Drain the node or unmount them, then run the install again.
+    quiet: true
+  loop: "{{ _nfs_tls_clear_mounts.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: "nfs_storage | tls | Install ktls-utils"
+  ansible.builtin.package:
+    name: ktls-utils
+    state: present
+  delegate_to: "{{ item }}"
+  become: true
+  loop: "{{ _nfs_tls_nodes }}"
+
+- name: "nfs_storage | tls | Create the CA directory"
+  ansible.builtin.file:
+    path: "{{ nfs_tls_ca_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  delegate_to: "{{ _nfs_target | trim }}"
+  become: true
+
+# In one step and renamed at the end, so an interrupted run leaves no
+# certificate without its key.
+- name: "nfs_storage | tls | Create the NFS CA"
+  ansible.builtin.shell: |
+    set -eu
+    umask 077
+    cd {{ nfs_tls_ca_dir | quote }}
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -sha256 \
+      -subj "/CN=NFS CA" -days {{ nfs_tls_ca_days | int }} \
+      -addext "basicConstraints=critical,CA:TRUE,pathlen:0" -addext "keyUsage=critical,keyCertSign" \
+      -keyout ca.key.new -out ca.pem.new
+    mv ca.key.new ca.key
+    mv ca.pem.new ca.pem
+  args:
+    creates: "{{ nfs_tls_ca_dir }}/ca.pem"
+  delegate_to: "{{ _nfs_target | trim }}"
+  become: true
+
+- name: "nfs_storage | tls | Read the CA certificate"
+  ansible.builtin.slurp:
+    src: "{{ nfs_tls_ca_dir }}/ca.pem"
+  delegate_to: "{{ _nfs_target | trim }}"
+  become: true
+  register: _nfs_tls_ca
+
+- name: "nfs_storage | tls | Set up each node"
+  ansible.builtin.include_tasks: tls_node.yaml
+  loop: "{{ _nfs_tls_nodes }}"
+  loop_control:
+    loop_var: _nfs_tls_node

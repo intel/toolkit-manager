@@ -1,0 +1,77 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# NFS over TLS: the export, then each node (validate.yaml, nfs_tls_enabled).
+
+- name: "nfs_storage | tls | Resolve NFS server"
+  ansible.builtin.include_tasks: server.yaml
+  when: _nfs_target is not defined
+
+- name: "nfs_storage | tls | Read the live export"
+  ansible.builtin.command: exportfs -s
+  delegate_to: "{{ _nfs_target | trim }}"
+  become: true
+  changed_when: false
+  register: _nfs_val_exports
+
+- name: "nfs_storage | tls | The export accepts TLS with a certificate only"
+  ansible.builtin.assert:
+    that:
+      - _nfs_val_lines | length > 0
+      - _nfs_val_lines | reject('search', '[(,]xprtsec=mtls[,)]') | list | length == 0
+    success_msg: "{{ nfs_path }} is exported with xprtsec=mtls to every client"
+    fail_msg: >-
+      {{ nfs_path }} on {{ _nfs_target | trim }} is not exported, or not with xprtsec=mtls alone, so it can be
+      mounted unencrypted: {{ _nfs_val_lines | join('; ') }}
+  vars:
+    _nfs_val_lines: >-
+      {{ _nfs_val_exports.stdout_lines | select('match', '^' ~ (nfs_path | regex_escape) ~ '\s') | list }}
+
+# Prints one line per problem. The mount proves this node's certificate, name
+# and tlshd against the server, which a pod would otherwise be the first to do.
+# A server outside the cluster is not among the export's clients: no mount there.
+- name: "nfs_storage | tls | Check each node"
+  ansible.builtin.shell: |
+    cd {{ nfs_tls_dir | quote }} || { echo "NFS over TLS is not set up"; exit 0; }
+    pid=$(systemctl show -p MainPID --value tlshd)
+    if [ "${pid:-0}" = 0 ]; then
+      echo "tlshd is not running"
+    else
+      [ "/proc/$pid/root/etc" -ef . ] || echo "tlshd does not run with the NFS CA and names alone (run the storage install again)"
+    fi
+    systemctl is-enabled -q tlshd || echo "tlshd does not start at boot"
+    openssl verify -CAfile ssl/certs/ca-certificates.crt cert.pem >/dev/null 2>&1 || echo "the certificate is expired or not from the NFS CA"
+    openssl x509 -in cert.pem -noout -checkend {{ 30 * 86400 }} >/dev/null \
+      || echo "the certificate ends within 30 days ($(openssl x509 -in cert.pem -noout -enddate)): run the storage install again to renew it"
+    awk -v s={{ (nfs_server | trim ~ ':') | quote }} \
+      -v a={{ (',addr=' ~ hostvars[_nfs_target | trim]['ansible_host'] | default('127.0.0.1') ~ ',') | quote }} \
+      '(index($1, s) == 1 || index("," $4 ",", a)) && $3 ~ /^nfs/ && $4 !~ /xprtsec=mtls/ {print "unencrypted mount: " $2}' /proc/mounts
+    {% if item in _nfs_val_nodes %}
+    mnt=$(mktemp -d /tmp/nfs-tls.XXXXXX)
+    if err=$(timeout 60 mount -t nfs -o ro,xprtsec=mtls {{ (nfs_server | trim ~ ':' ~ nfs_path) | quote }} "$mnt" 2>&1); then
+      umount "$mnt" || umount -l "$mnt"
+    else
+      echo "a mount with TLS fails: $err"
+    fi
+    rmdir "$mnt"
+    {% endif %}
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ item }}"
+  become: true
+  loop: "{{ (_nfs_val_nodes + [_nfs_target | trim]) | unique }}"
+  vars:
+    _nfs_val_nodes: "{{ groups['k8s_cluster'] | default(groups['kube_node'] | default([])) }}"
+  changed_when: false
+  register: _nfs_val_tls
+
+- name: "nfs_storage | tls | Every node mounts with TLS"
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+      - item.stdout | trim | length == 0
+    success_msg: "{{ item.item }}: tlshd, its certificate and a test mount are fine"
+    fail_msg: "{{ item.item }}: {{ item.stdout_lines | join('; ') }}"
+  loop: "{{ _nfs_val_tls.results }}"
+  loop_control:
+    label: "{{ item.item }}"

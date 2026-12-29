@@ -4,7 +4,8 @@
 # =============================================================================
 # Removes the CSI driver, its StorageClass and VolumeSnapshotClass, and the NFS
 # export. The exported data itself is left on disk: teardown removes the way in,
-# not the contents.
+# not the contents. tlshd and the NFS certificates stay too: volumes that are
+# still mounted need them to reconnect, and the next install uses them again.
 # =============================================================================
 
 - name: "nfs_storage | Check if Helm release exists"
@@ -63,6 +64,15 @@
         state: absent
         wait: "{{ helm_wait | default(true) }}"
         timeout: "{{ helm_timeout | default('10m0s') }}"
+      failed_when: false
+
+    - name: "nfs_storage | Delete the mount options Secret"
+      kubernetes.core.k8s:
+        api_version: v1
+        kind: Secret
+        name: "{{ nfs_tls_mount_options_secret }}"
+        namespace: "{{ nfs_csi_namespace }}"
+        state: absent
       failed_when: false
 
     # The namespace is the driver's own, so it goes with the release — otherwise

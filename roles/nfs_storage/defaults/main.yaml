@@ -46,6 +46,7 @@ nfs_csi_use_tar_in_snapshot: true
 # The class a VolumeSnapshot names to be serviced by this driver. Created
 # unlabelled — see the comment beside the task.
 nfs_snapshot_class_name: "nfs-csi-snapclass"
+# false with nfs_tls_enabled: your own class must name nfs_tls_mount_options_secret, or its snapshots fail.
 nfs_install_snapshot_class: true
 
 # Let the chart own the snapshot controller. It is what turns a VolumeSnapshot
@@ -70,6 +71,27 @@ nfs_export_clients: ""
 # remote root to nobody — breaking PVC writes for PostgreSQL, model storage,
 # etc. no_root_squash is required for Kubernetes NFS volumes.
 nfs_export_options: "rw,sync,no_subtree_check,no_root_squash"
+
+# --- NFS over TLS ---
+# Encrypts NFS between the nodes and lets only nodes with a certificate mount
+# the export (RFC 9289, xprtsec=mtls). On by default with Intel TDX: the volumes
+# leave the TD over the host's network. Chosen at the first install: volumes
+# keep their mount options, so it can't be switched under existing ones.
+# Needs Ubuntu 24.04 (22.04 has no ktls-utils) and the NFS server set up here.
+nfs_tls_enabled: "{{ tdx_enabled | default(false) | bool }}"
+# A re-run of the install renews a node's certificate in its last nfs_tls_renew_days.
+nfs_tls_ca_days: 3650
+nfs_tls_cert_days: 365
+nfs_tls_renew_days: 90
+# Every node: its key, its certificate, the CA certificate. tlshd sees it as /etc.
+nfs_tls_dir: /etc/tlshd
+# NFS server only: the CA and its key.
+nfs_tls_ca_dir: /etc/nfs-tls-ca
+# In nfs_csi_namespace: the mount options for snapshots and deletions.
+nfs_tls_mount_options_secret: nfs-mount-options
+
+_nfs_export_options: "{{ nfs_export_options }}{{ ',xprtsec=mtls' if nfs_tls_enabled | bool else '' }}"
+_nfs_mount_options: "{{ ['nfsvers=4.1'] + (['xprtsec=mtls'] if nfs_tls_enabled | bool else []) }}"
 
 # rpc.mountd manage-gids. Leave false: enabled, the server discards the client's
 # supplementary GID list and re-derives groups from the uid, which throws away a

@@ -292,6 +292,25 @@
       nfs_csi_use_tar_in_snapshot=false if that is deliberate.
   when: nfs_csi_use_tar_in_snapshot | default(true) | bool
 
+# ── NFS over TLS ───────────────────────────────────────────────────────
+- name: "nfs_storage | New volumes and snapshots mount with TLS"
+  when: nfs_tls_enabled | bool
+  ansible.builtin.assert:
+    that:
+      - "'xprtsec=mtls' in _nfs_val_sc.resources[0].mountOptions | default([])"
+      - not (nfs_install_snapshot_class | bool)
+        or (_nfs_val_vsc.resources[0].parameters | default({}))['csi.storage.k8s.io/snapshotter-secret-name']
+           | default('') == nfs_tls_mount_options_secret
+    success_msg: "StorageClass and VolumeSnapshotClass ask for xprtsec=mtls"
+    fail_msg: >-
+      StorageClass '{{ nfs_storageclass_name }}' or VolumeSnapshotClass '{{ nfs_snapshot_class_name }}' does not
+      ask for TLS, so the NFS server refuses their mounts. Were they made or changed by hand? Delete the class
+      (bound volumes stay) and run the storage install again.
+
+- name: "nfs_storage | NFS over TLS"
+  when: nfs_tls_enabled | bool
+  ansible.builtin.include_tasks: validate_tls.yaml
+
 # ── End-to-end smoke test: actually provision a PVC ───────────────────
 # This catches misconfigurations the resource checks above can't see:
 # nfs-server unreachable from worker, wrong export path, RBAC issues on the
@@ -368,4 +387,5 @@
       - "  Snapshots:    {{ nfs_snapshot_class_name if (nfs_install_snapshot_class | default(true) | bool) else 'not installed' }}"
       - "  Snapshot tar: {{ 'verified' if (nfs_csi_use_tar_in_snapshot | default(true) | bool) else 'disabled — restores lose ownership' }}"
       - "  RBAC:         {{ _nfs_val_crb_names | join(', ') }} bind into {{ nfs_csi_namespace }}, and the API grants all {{ _nfs_val_perms | length }} permissions the driver needs"
+      - "  NFS over TLS: {{ 'verified on every node' if nfs_tls_enabled | bool else 'disabled' }}"
       - "  PVC bind:     {{ 'verified' if (nfs_validate_pvc_bind | default(true) | bool) else 'skipped' }}"

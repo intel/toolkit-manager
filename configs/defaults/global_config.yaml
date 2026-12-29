@@ -77,6 +77,8 @@ kata_runtime: "kata-fc"                   # kata-fc | kata-qemu | both
 
 storage_backend: local-path               # local-path (single node) | nfs | ceph | netapp-trident | custom
 # ceph and netapp-trident (NetApp ONTAP hardware) take the settings in section 8.
+# nfs_tls_enabled: true                   # nfs only: encrypt NFS between the nodes; set it before the first install.
+#                                         # Default: on with tdx_enabled: true, otherwise off
 # custom: your own CSI driver, whose class must be the cluster's default StorageClass.
 # storage_custom_storageclass: ""         # custom only, required
 # storage_custom_rwx: true                # custom only; false: RWO-only class (single node only)
