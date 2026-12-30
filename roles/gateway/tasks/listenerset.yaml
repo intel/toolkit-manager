@@ -149,6 +149,13 @@
   retries: 24
   delay: 5
 
+- name: "gateway | listenerset | QAT key provider on the new certificate"
+  ansible.builtin.include_role:
+    name: "{{ _gw_provider_role }}"
+    tasks_from: qat_key_provider.yaml
+    vars_from: "{{ cluster_distribution }}.yaml"
+  when: gateway_qat_enabled | default(false) | bool
+
 - name: "gateway | listenerset | Route parent"
   ansible.builtin.set_fact:
     gateway_listenerset_ref:

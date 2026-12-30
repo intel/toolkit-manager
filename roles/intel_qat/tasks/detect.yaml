@@ -1,0 +1,30 @@
+---
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+#
+# Sets _intel_qat_nodes. DLB shares QAT's PCI class (0b40), so the wait for NFD's label is bounded.
+
+- name: "intel_qat | Find nodes with an Intel co-processor (QAT or DLB)"
+  kubernetes.core.k8s_info:
+    kind: Node
+    label_selectors:
+      - feature.node.kubernetes.io/pci-0b40_8086.present=true
+  register: _intel_qat_candidates
+
+- name: "intel_qat | Find nodes NFD labelled with QAT"
+  kubernetes.core.k8s_info:
+    kind: Node
+    label_selectors:
+      - "{{ intel_qat_node_label }}=true"
+  register: _intel_qat_labelled
+  until: >-
+    component_action != 'install' or _intel_qat_candidates.resources | length == 0
+    or _intel_qat_labelled.resources | length > 0
+  retries: "{{ intel_qat_nfd_retries if component_action == 'install' else 0 }}"
+  delay: 10
+  failed_when: false
+
+- name: "intel_qat | Record the QAT nodes"
+  ansible.builtin.set_fact:
+    _intel_qat_nodes: "{{ _intel_qat_labelled.resources | default([]) | map(attribute='metadata.name') | sort }}"
+    _intel_qat_candidate_nodes: "{{ _intel_qat_candidates.resources | default([]) | map(attribute='metadata.name') | sort }}"

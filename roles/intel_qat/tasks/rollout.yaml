@@ -1,0 +1,19 @@
+---
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+- name: "intel_qat | Wait for the DaemonSet to roll out"
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: DaemonSet
+    name: intel-qat-plugin
+    namespace: "{{ intel_qat_namespace }}"
+  register: _intel_qat_ds_state
+  until:
+    - _intel_qat_ds_state.resources | default([]) | length > 0
+    - (_intel_qat_ds_state.resources[0].status.observedGeneration | default(0) | int) >= (_intel_qat_ds_state.resources[0].metadata.generation | int)
+    - (_intel_qat_ds_state.resources[0].status.desiredNumberScheduled | default(0) | int) >= (_intel_qat_nodes | length)
+    - (_intel_qat_ds_state.resources[0].status.updatedNumberScheduled | default(0) | int) == (_intel_qat_ds_state.resources[0].status.desiredNumberScheduled | default(0) | int)
+    - (_intel_qat_ds_state.resources[0].status.numberReady | default(0) | int) == (_intel_qat_ds_state.resources[0].status.desiredNumberScheduled | default(0) | int)
+  retries: "{{ intel_qat_ready_retries if component_action == 'install' else 0 }}"
+  delay: 10

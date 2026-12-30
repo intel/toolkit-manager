@@ -54,6 +54,13 @@ gateway_tls_mode: "selfsigned"            # selfsigned | custom
 
 gateway_request_timeout: "600s"           # Envoy's 15s default is too short for LLM responses
 
+# Intel QAT TLS offload for the gateway (off by default). Needs QAT on the gateway nodes and the
+# envoy-qat image (images/envoy-qat). Helps only with many new TLS connections; read
+# docs/configuration/qat.md before turning it on.
+# intel_qat_enabled: true
+# gateway_qat_enabled: true
+# gateway_qat_image: "<registry>/envoy-qat:1.40.2-qatlib26.02.0"
+
 
 # ─── 4. Components ───────────────────────────────────────────────────────────
 # Keycloak and the gateway always install; these switch the rest on or off.

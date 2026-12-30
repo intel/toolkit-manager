@@ -46,6 +46,22 @@ gateway_openshift_route_exclude:
 # their own timeouts.request / timeouts.backendRequest.
 gateway_request_timeout: "600s"
 
+# Intel QAT TLS offload for the gateway (opt-in, off by default). The gateway's TLS private-key
+# work (RSA signing in each new TLS handshake) runs on Intel QAT instead of the CPU. Worth it only
+# with RSA (or stronger) certificates or client certificates AND many new TLS connections per
+# second; see docs/configuration/qat.md. Needs:
+#   - intel_qat_enabled: true, and QAT crypto VFs (qat.intel.com/cy) on the gateway nodes
+#     (the control-plane nodes on Kubernetes);
+#   - gateway_qat_image: an envoy-qat image built from images/envoy-qat and pushed to your
+#     registry (its Envoy version must match the gateway's Envoy);
+#   - Envoy Gateway's EnvoyPatchPolicy API (on by default on Kubernetes).
+# When QAT is missing or fails, Envoy keeps serving TLS on the CPU (fallback).
+gateway_qat_enabled: false
+gateway_qat_image: ""              # e.g. <registry>/envoy-qat:1.40.2-qatlib26.02.0
+gateway_qat_vfs: 4                 # QAT crypto VFs per gateway pod (qat.intel.com/cy)
+gateway_qat_poll_delay: "0.001s"   # how long Envoy waits before collecting a QAT result (minimum 1 ms)
+gateway_qat_concurrency: 32        # Envoy worker threads with QAT on (0 = Envoy default: one per CPU; 64+ halves throughput)
+
 # ── ONTAP S3 API listener (optional) ─────────────────────────────────────────
 # S3 SigV4 signs the request path verbatim. The shared HTTPS listeners run with
 # Envoy's default path normalization (merge_slashes and

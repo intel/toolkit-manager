@@ -1,0 +1,42 @@
+---
+# =============================================================================
+# Envoy Gateway — QAT key provider on every listener certificate
+# =============================================================================
+# Envoy Gateway has no API for a TLS private key provider, hence the EnvoyPatchPolicy. The normal
+# private_key stays: Envoy needs it for the fallback.
+#   _eg_qat_exclude   ['<namespace>/<secret>', ...] left out of the patch (optional)
+
+- name: "envoy_gateway | QAT | Find the certificates to patch"
+  ansible.builtin.include_tasks: qat_secrets.yaml
+  when: gateway_qat_enabled | default(false) | bool
+
+- name: "envoy_gateway | QAT | Key provider on the listener certificates"
+  kubernetes.core.k8s:
+    state: "{{ 'present' if gateway_qat_enabled | default(false) | bool else 'absent' }}"
+    definition:
+      apiVersion: gateway.envoyproxy.io/v1alpha1
+      kind: EnvoyPatchPolicy
+      metadata:
+        name: "{{ gateway_name }}-qat-key-provider"
+        namespace: "{{ gateway_namespace }}"
+      spec:
+        targetRef:
+          group: gateway.networking.k8s.io
+          kind: Gateway
+          name: "{{ gateway_name }}"
+        type: JSONPatch
+        jsonPatches: "{{ _eg_qat_patches }}"
+  vars:
+    _eg_qat_patches: >-
+      {%- set out = [] -%}
+      {%- for name in _eg_qat_secrets | default([]) -%}
+        {%- set _ = out.append({'type': 'type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.Secret', 'name': name,
+              'operation': {'op': 'add', 'path': '/tls_certificate/private_key_provider', 'value': {
+                'provider_name': 'qat', 'fallback': true,
+                'typed_config': {'@type': 'type.googleapis.com/envoy.extensions.private_key_providers.qat.v3alpha.QatPrivateKeyMethodConfig',
+                                 'poll_delay': gateway_qat_poll_delay}}}}) -%}
+        {%- set _ = out.append({'type': 'type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.Secret', 'name': name,
+              'operation': {'op': 'copy', 'from': '/tls_certificate/private_key',
+                            'path': '/tls_certificate/private_key_provider/typed_config/private_key'}}) -%}
+      {%- endfor -%}
+      {{ out }}

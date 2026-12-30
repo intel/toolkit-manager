@@ -144,6 +144,14 @@ components:
     enabled: "{{ intel_gpu_plugin_enabled | default(true) | bool and cluster_distribution | default('kubernetes') != 'openshift' }}"
     depends_on: [node_feature_discovery]
 
+  # Intel QAT device plugin: QAT crypto VFs as qat.intel.com/cy, for the gateway's QAT TLS
+  # offload (gateway_qat_enabled). Off by default; installs only on nodes NFD labels with QAT.
+  - name: intel_qat
+    layer: platform
+    enabled: "{{ intel_qat_enabled | default(false) | bool and cluster_distribution | default('kubernetes') != 'openshift' }}"
+    depends_on: [node_feature_discovery]
+    teardown: role   # its teardown turns the QAT VFs off on the hosts before deleting the plugin
+
   - name: cert_manager
     layer: platform
     enabled: "{{ cert_manager_enabled | default(true) | bool }}"

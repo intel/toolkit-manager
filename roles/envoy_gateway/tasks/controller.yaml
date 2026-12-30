@@ -195,11 +195,48 @@
 # owns :80/:443 on the nodes and forwards to Envoy through passthrough Routes
 # (openshift_routes.yaml), so Envoy is a plain Deployment behind a ClusterIP
 # Service and any node can run it.
+- name: "envoy_gateway | QAT TLS offload checks"
+  ansible.builtin.include_tasks: qat_preflight.yaml
+  when: gateway_qat_enabled | default(false) | bool
+
+# The plain Envoy image rejects certificates that still name the QAT provider (fallback cannot
+# help there), so the patch goes before the image changes back.
+- name: "envoy_gateway | QAT | Look for the QAT key provider patch"
+  kubernetes.core.k8s_info:
+    api_version: gateway.envoyproxy.io/v1alpha1
+    kind: EnvoyPatchPolicy
+    name: "{{ gateway_name }}-qat-key-provider"
+    namespace: "{{ gateway_namespace }}"
+  register: _eg_qat_patch
+  when: not (gateway_qat_enabled | default(false) | bool)
+
+- name: "envoy_gateway | QAT | Remove the patch before the plain image comes back"
+  when: not (gateway_qat_enabled | default(false) | bool) and _eg_qat_patch.resources | default([]) | length > 0
+  block:
+    - name: "envoy_gateway | QAT | Delete the QAT key provider patch"
+      kubernetes.core.k8s:
+        api_version: gateway.envoyproxy.io/v1alpha1
+        kind: EnvoyPatchPolicy
+        name: "{{ gateway_name }}-qat-key-provider"
+        namespace: "{{ gateway_namespace }}"
+        state: absent
+        wait: true
+
+    - name: "envoy_gateway | QAT | Wait for the unpatched certificates to reach the proxy"
+      ansible.builtin.pause:
+        seconds: "{{ gateway_qat_off_settle_s | default(20) }}"
+
 - name: "envoy_gateway | Create EnvoyProxy config ({{ _envoy_gateway_proxy_shape }})"
   vars:
     _eg_k8s_provider:
       controlplane_daemonset:
         envoyDaemonSet:
+          # The default (maxSurge 0) stops the only pod on a node before its replacement is ready.
+          strategy:
+            type: RollingUpdate
+            rollingUpdate:
+              maxSurge: 1
+              maxUnavailable: 0
           pod:
             nodeSelector:
               node-role.kubernetes.io/control-plane: ""
@@ -230,19 +267,36 @@
             and _eg_version is version('1.8.0', '<') else {} }}
     _eg_provider:
       type: Kubernetes
-      kubernetes: "{{ _eg_k8s_provider[_envoy_gateway_proxy_shape] | combine(_eg_image, recursive=true) }}"
+      kubernetes: "{{ _eg_k8s_provider[_envoy_gateway_proxy_shape] | combine(_eg_image, recursive=true) | combine(_eg_qat, recursive=true) }}"
+    # resources replaces Envoy Gateway's default, so its 100m CPU / 512Mi requests are set again.
+    _eg_qat: >-
+      {{ {_eg_workload: {
+            'container': {'image': gateway_qat_image,
+                          'resources': {'requests': {'cpu': '100m', 'memory': '512Mi', 'qat.intel.com/cy': gateway_qat_vfs | string},
+                                        'limits': {'qat.intel.com/cy': gateway_qat_vfs | string}}},
+            'pod': {'securityContext': {'supplementalGroups': [intel_qat_device_gid | default(4944) | int]}},
+            'patch': {'type': 'StrategicMerge', 'value': {'spec': {'template': {'spec': {
+              'containers': [{'name': 'envoy', 'command': ['/usr/local/bin/qat-entry', 'envoy'],
+                              'volumeMounts': [{'name': 'qat-run', 'mountPath': '/run/qat'}]}],
+              'volumes': [{'name': 'qat-run', 'emptyDir': {}}]}}}}}}}
+         if gateway_qat_enabled | default(false) | bool else {} }}
+    _eg_concurrency: >-
+      {{ {'concurrency': gateway_qat_concurrency | int}
+         if gateway_qat_enabled | default(false) | bool and gateway_qat_concurrency | default(0) | int > 0 else {} }}
     _eg_image: >-
       {{ {_eg_workload: {'container': {'image': gateway_platform.envoy_proxy_image}}}
          if gateway_platform.envoy_proxy_image | default('') | length > 0 else {} }}
   kubernetes.core.k8s:
     state: present
+    # apply: fields dropped from the spec (QAT turned off) are removed, not kept from the last run.
+    apply: true
     definition:
       apiVersion: gateway.envoyproxy.io/v1alpha1
       kind: EnvoyProxy
       metadata:
         name: eg-proxy-config
         namespace: "{{ _eg_proxy_config_namespace }}"
-      spec: "{{ {'provider': _eg_provider} | combine(_eg_bootstrap) }}"
+      spec: "{{ {'provider': _eg_provider} | combine(_eg_bootstrap) | combine(_eg_concurrency) }}"
 
 - name: "envoy_gateway | Create GatewayClass"
   kubernetes.core.k8s:

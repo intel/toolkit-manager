@@ -1,0 +1,121 @@
+---
+# =============================================================================
+# Envoy Gateway — validate the QAT TLS offload (gateway_qat_enabled)
+# =============================================================================
+
+- name: "envoy_gateway | validate | QAT | Read the gateway pods"
+  kubernetes.core.k8s_info:
+    kind: Pod
+    namespace: "{{ envoy_gateway_namespace }}"
+    label_selectors: ["gateway.envoyproxy.io/owning-gateway-name={{ gateway_name }}"]
+    field_selectors: [status.phase=Running]
+  register: _eg_qv_pods
+
+- name: "envoy_gateway | validate | QAT | Read the key-provider patch"
+  kubernetes.core.k8s_info:
+    api_version: gateway.envoyproxy.io/v1alpha1
+    kind: EnvoyPatchPolicy
+    name: "{{ gateway_name }}-qat-key-provider"
+    namespace: "{{ gateway_namespace }}"
+  register: _eg_qv_patch
+
+- name: "envoy_gateway | validate | QAT off | Nothing left of QAT"
+  ansible.builtin.assert:
+    that:
+      - _eg_qv_patch.resources | length == 0
+      - _eg_qv_on_qat_image | length == 0
+    fail_msg: >-
+      gateway_qat_enabled is false, but {{ 'the QAT key-provider patch still exists' if _eg_qv_patch.resources | length > 0
+      else 'pods still run the envoy-qat image: ' ~ (_eg_qv_on_qat_image | join(', ')) }}. Run the gateway install again.
+    success_msg: "QAT TLS offload is off: no QAT patch, no gateway pod on the envoy-qat image."
+  vars:
+    _eg_qv_on_qat_image: >-
+      {{ _eg_qv_pods.resources | selectattr('spec.containers', 'defined')
+         | selectattr('spec.containers.0.command', 'defined')
+         | selectattr('spec.containers.0.command', 'contains', '/usr/local/bin/qat-entry')
+         | map(attribute='metadata.name') | list }}
+  when: not (gateway_qat_enabled | default(false) | bool)
+
+- name: "envoy_gateway | validate | QAT on"
+  when: gateway_qat_enabled | default(false) | bool
+  block:
+    - name: "envoy_gateway | validate | QAT | Gateway pods run the envoy-qat image with QAT VFs"
+      ansible.builtin.assert:
+        that:
+          - _eg_qv_pods.resources | length > 0
+          - _eg_qv_bad | length == 0
+        fail_msg: >-
+          {{ 'No running gateway pod.' if _eg_qv_pods.resources | length == 0 else
+             'Not on ' ~ gateway_qat_image ~ ' with ' ~ gateway_qat_vfs ~ ' x qat.intel.com/cy: ' ~ (_eg_qv_bad | join(', ')) }}
+        success_msg: "{{ _eg_qv_pods.resources | length }} gateway pod(s) on {{ gateway_qat_image }}, {{ gateway_qat_vfs }} QAT VFs each."
+        quiet: true
+      vars:
+        _eg_qv_bad: >-
+          {%- set out = [] -%}
+          {%- for p in _eg_qv_pods.resources -%}
+            {%- set c = p.spec.containers | selectattr('name', 'equalto', 'envoy') | first | default({}) -%}
+            {%- set req = ((c.resources | default({})).requests | default({}))['qat.intel.com/cy'] | default('0') -%}
+            {%- if c.image | default('') != gateway_qat_image or req | string != gateway_qat_vfs | string -%}
+              {%- set _ = out.append(p.metadata.name) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: "envoy_gateway | validate | QAT | qatmgr is running and the VFs are visible in each pod"
+      kubernetes.core.k8s_exec:
+        namespace: "{{ envoy_gateway_namespace }}"
+        pod: "{{ item.metadata.name }}"
+        container: envoy
+        command: >-
+          sh -c 'test -S /run/qat/qatmgr.sock || { echo "no qatmgr socket"; exit 1; };
+          n=$(ls /dev/vfio | grep -c "^[0-9]"); echo "vfs=$n"; test "$n" -ge 1'
+      loop: "{{ _eg_qv_pods.resources }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+      register: _eg_qv_exec
+      changed_when: false
+      failed_when: _eg_qv_exec.rc | default(1) != 0
+
+    - name: "envoy_gateway | validate | QAT | Find the certificates the patch must cover"
+      ansible.builtin.include_tasks: qat_secrets.yaml
+
+    - name: "envoy_gateway | validate | QAT | Key-provider patch is programmed and covers every certificate"
+      ansible.builtin.assert:
+        that:
+          - _eg_qv_patch.resources | length > 0
+          - _eg_qv_cond.Accepted | default('') == 'True'
+          - _eg_qv_cond.Programmed | default('') == 'True'
+          - _eg_qv_missing | length == 0
+        fail_msg: >-
+          {{ 'The QAT key-provider patch is missing.' if _eg_qv_patch.resources | length == 0 else
+             'The QAT key-provider patch is not programmed (Accepted=' ~ _eg_qv_cond.Accepted | default('?') ~
+             ', Programmed=' ~ _eg_qv_cond.Programmed | default('?') ~ ').' if _eg_qv_missing | length == 0 else
+             'Certificates without the QAT key provider: ' ~ (_eg_qv_missing | join(', ')) ~ '. Run the gateway install again.' }}
+        success_msg: "QAT key provider programmed on {{ _eg_qat_secrets | length }} certificate(s)."
+        quiet: true
+      vars:
+        _eg_qv_ancestor: "{{ ((_eg_qv_patch.resources | first | default({})).status | default({})).ancestors | default([]) | first | default({}) }}"
+        _eg_qv_cond: "{{ _eg_qv_ancestor.conditions | default([]) | items2dict(key_name='type', value_name='status') }}"
+        _eg_qv_patched: "{{ (_eg_qv_patch.resources | first | default({})).spec.jsonPatches | default([]) | map(attribute='name') | unique | list }}"
+        _eg_qv_missing: "{{ _eg_qat_secrets | difference(_eg_qv_patched) }}"
+
+    - name: "envoy_gateway | validate | QAT | Read the Envoy logs"
+      kubernetes.core.k8s_log:
+        namespace: "{{ envoy_gateway_namespace }}"
+        name: "{{ item.metadata.name }}"
+        container: envoy
+      loop: "{{ _eg_qv_pods.resources }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+      register: _eg_qv_logs
+
+    - name: "envoy_gateway | validate | QAT | No QAT key-provider errors in the Envoy logs"
+      ansible.builtin.assert:
+        that: _eg_qv_errors | length == 0
+        fail_msg: "Envoy QAT errors: {{ _eg_qv_errors[:5] | join(' | ') }}"
+        success_msg: "No QAT key-provider errors in the Envoy logs."
+        quiet: true
+      vars:
+        _eg_qv_errors: >-
+          {{ _eg_qv_logs.results | map(attribute='log_lines') | flatten
+             | select('search', '(?i)(private key provider|qat).*(fail|error)|(fail|error).*(private key provider|qat)') | list }}

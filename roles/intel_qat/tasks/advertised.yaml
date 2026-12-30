@@ -1,0 +1,27 @@
+---
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+#
+# Sets _intel_qat_adv: crypto VFs advertised per QAT node.
+
+- name: "intel_qat | Read the QAT resources each node advertises"
+  kubernetes.core.k8s_info:
+    kind: Node
+    name: "{{ item }}"
+  loop: "{{ _intel_qat_nodes }}"
+  register: _intel_qat_node_state
+  until: (_intel_qat_node_state.resources[0].status.allocatable | default({}))[intel_qat_resource_crypto] | default(0) | int > 0
+  retries: "{{ intel_qat_ready_retries if component_action == 'install' else 0 }}"
+  delay: 10
+  failed_when: false
+
+- name: "intel_qat | Start the advertised-resources map"
+  ansible.builtin.set_fact:
+    _intel_qat_adv: {}
+
+- name: "intel_qat | Record the advertised crypto VFs"
+  ansible.builtin.set_fact:
+    _intel_qat_adv: "{{ _intel_qat_adv | combine({item.item: (allocatable[intel_qat_resource_crypto] | default(0) | int)}) }}"
+  loop: "{{ _intel_qat_node_state.results }}"
+  vars:
+    allocatable: "{{ item.resources[0].status.allocatable | default({}) if item.resources | default([]) | length > 0 else {} }}"
