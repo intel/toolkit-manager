@@ -1,0 +1,50 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+- name: "tdx | validate | Attestation turned off"
+  ansible.builtin.debug:
+    msg: "tdx_attestation_enabled is false: no attestation DaemonSet to check."
+  when: not tdx_attestation_enabled | bool
+
+- name: "tdx | validate | Check attestation DaemonSet"
+  when: tdx_attestation_enabled | bool
+  block:
+    - name: "tdx | validate | Get attestation DaemonSet"
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: DaemonSet
+        name: tdx-attestation
+        namespace: tdx-system
+      register: _tdx_val_ds
+
+    # The DaemonSet's counts are updated late: right after a node boots they still say what was true before it
+    # went down. The Pods' own Ready conditions are what counts.
+    - name: "tdx | validate | Get attestation Pods"
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: tdx-system
+        label_selectors:
+          - app.kubernetes.io/name=tdx-attestation
+      register: _tdx_val_pods
+
+    - name: "tdx | validate | Assert all attestation Pods are Ready"
+      vars:
+        _ds: "{{ _tdx_val_ds.resources | first | default({}) }}"
+        _status: "{{ _ds.status | default({}) }}"
+        _desired: "{{ _status.desiredNumberScheduled | default(0) | int }}"
+        _ready: >-
+          {{ _tdx_val_pods.resources | rejectattr('metadata.deletionTimestamp', 'defined')
+             | selectattr('status.conditions', 'defined') | map(attribute='status.conditions') | flatten
+             | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length }}
+      ansible.builtin.assert:
+        that:
+          - (_desired | int) > 0
+          - (_ready | int) >= (_desired | int)
+          - (_status.updatedNumberScheduled | default(0) | int) == (_desired | int)
+          - (_status.observedGeneration | default(0) | int) >= (_ds.metadata.generation | int)
+        fail_msg: >-
+          {{ _ready }} of {{ _desired }} attestation Pods are Ready, {{ _status.updatedNumberScheduled | default(0) }} run the
+          current settings. 0 of 0: the tdx install did not run, or no node matches tdx_node_selector. Otherwise see
+          kubectl -n tdx-system logs daemonset/tdx-attestation -c tdx-attestation.
+        success_msg: "TDX attestation passed on all {{ _desired }} node(s)."
