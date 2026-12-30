@@ -1,0 +1,70 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+
+- name: "tdx | Banner"
+  ansible.builtin.debug:
+    msg:
+      - "================================================================="
+      - "TDX"
+      - "================================================================="
+
+- name: "tdx | Ensure namespace"
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: tdx-system
+        # Pod Security level privileged: the attestation Pod mounts host paths (/boot, /dev, configfs, /dev/tdx_guest)
+        # and runs one container without AppArmor, which the baseline level forbids.
+        labels: >-
+          {{ {'pod-security.kubernetes.io/enforce': 'privileged',
+              'pod-security.kubernetes.io/audit': 'privileged',
+              'pod-security.kubernetes.io/warn': 'privileged'}
+             if enforce_pss | default(false) | bool else {} }}
+
+- name: "tdx | Run attestation"
+  when: tdx_attestation_enabled | default(false) | bool
+  block:
+    # apply also removes what is gone from the template, such as a key of tdx_node_selector, and keeps the ownership labels.
+    - name: "tdx | Start attestation DaemonSet"
+      kubernetes.core.k8s:
+        state: present
+        apply: true
+        definition: "{{ lookup('template', 'attest.yaml.j2') | from_yaml }}"
+
+    # Ready means attested: each Pod's readiness probe passes only after Trustee released the test resource.
+    - name: "tdx | Wait for the attestation of every node"
+      ansible.builtin.command: >-
+        kubectl -n tdx-system rollout status daemonset/tdx-attestation --timeout={{ tdx_attestation_timeout }}
+      changed_when: false
+
+    # The rollout also counts as finished when no node matches tdx_node_selector.
+    - name: "tdx | Check the attestation"
+      ansible.builtin.include_tasks: validate.yaml
+
+  rescue:
+    - name: "tdx | Collect the state and logs of the attestation Pods"
+      ansible.builtin.shell: |
+        kubectl -n tdx-system get pods -o wide
+        kubectl -n tdx-system logs -l app.kubernetes.io/name=tdx-attestation --all-containers --prefix --ignore-errors --tail=8
+      register: _tdx_state
+      changed_when: false
+      failed_when: false
+
+    - name: "tdx | Fail attestation readiness"
+      ansible.builtin.fail:
+        msg: |-
+          {{ ansible_failed_task.name }}: {{ ansible_failed_result.stderr | default('', true) or ansible_failed_result.msg }}
+          {{ _tdx_state.stdout }}
+
+- name: "tdx | Remove the attestation DaemonSet of an earlier install"
+  when: not (tdx_attestation_enabled | default(false) | bool)
+  kubernetes.core.k8s:
+    state: absent
+    api_version: apps/v1
+    kind: DaemonSet
+    name: tdx-attestation
+    namespace: tdx-system

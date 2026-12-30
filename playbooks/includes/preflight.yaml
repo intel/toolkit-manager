@@ -307,6 +307,32 @@
       Must be one of: nri-balloons (default), kubelet-static, best-effort.
     quiet: true
 
+- name: "Preflight - TDX: require a supported CPU policy"
+  ansible.builtin.assert:
+    that:
+      - (kubernetes_cpu_policy | default('nri-balloons')) in ['nri-balloons', 'best-effort']
+    fail_msg: >-
+      tdx_enabled=true supports kubernetes_cpu_policy 'nri-balloons' (the default; recommended
+      for model serving) or 'best-effort'; 'kubelet-static' is not tested with TDX.
+      Current policy: '{{ kubernetes_cpu_policy | default('nri-balloons') }}'.
+      Set kubernetes_cpu_policy: "nri-balloons" or "best-effort" in your environment's global_config.yaml.
+    quiet: true
+  when: tdx_enabled | default(false) | bool
+
+- name: "Preflight - TDX: require the Trustee address"
+  ansible.builtin.assert:
+    that:
+      - kbs_address | default('') | trim is match('https?://.+')
+    fail_msg: >-
+      tdx_enabled=true needs kbs_address, the URL of the Trustee KBS that attests the TD, starting
+      with http:// or https://. Current value: '{{ kbs_address | default('') }}'.
+      Set it in your environment's global_config.yaml, for example kbs_address: "http://<trustee-host>:8080".
+    quiet: true
+  when:
+    - component_action | default('install') == 'install'
+    - tdx_enabled | default(false) | bool
+    - tdx_attestation_enabled | default(true) | bool
+
 # GPU clusters do no CPU pinning at all — the device plugin and GPU scheduler
 # own placement. Downgrade to best-effort rather than half-configuring kubelet.
 - name: "Preflight - CPU policy: force best-effort on non-CPU accelerators"
