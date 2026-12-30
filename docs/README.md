@@ -26,6 +26,7 @@ Start with the table. Each row is one job and one page. The sections under it ar
 | Open Grafana and read the dashboards | [Observability](configuration/observability.md) |
 | Place platform and inference pods on different nodes | [Node topology](configuration/node-topology.md) |
 | Pin inference pods to CPU cores | [NRI CPU balloons](configuration/nri-cpu-balloons.md) |
+| Offload gateway TLS to Intel QAT | [Intel QAT TLS offload](configuration/qat.md) |
 | Connect my application or framework | [Integration guide](reference/integration.md) |
 | Look up a command or flag | [CLI reference](reference/cli.md) |
 | See how a request reaches a model | [Network architecture](reference/networking.md) |
@@ -85,6 +86,7 @@ Edit the YAML under `env/<name>/` and re-run `install`.
 | [Observability](configuration/observability.md) | Opening Grafana and signing in: local admin or Keycloak, roles, and the validate checks |
 | [Node topology](configuration/node-topology.md) | Separating platform and inference workloads on multi-node clusters |
 | [NRI CPU balloons](configuration/nri-cpu-balloons.md) | NUMA-aware CPU pinning for inference pods |
+| [Intel QAT TLS offload](configuration/qat.md) | Gateway TLS signing on Intel QAT: when it helps, how to turn it on and off, settings and checks |
 
 ## Connect an application
 

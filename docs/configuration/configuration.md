@@ -162,6 +162,7 @@ is left as it is (or commented out).
 | `gateway_tls_cert_file`, `gateway_tls_key_file` | `custom` only: your certificate and key |
 | `gateway_tls_ca_file` | `custom` only, optional: the private CA that signed your certificate |
 | `gateway_request_timeout` | Max time the gateway waits for a model response before timing out. Default `600s` (Envoy's own 15 s is too short for model responses) |
+| `intel_qat_enabled`, `gateway_qat_enabled`, `gateway_qat_image` | Intel QAT TLS offload at the gateway. Default off; helps only with many new TLS connections per second — see [Intel QAT TLS offload](qat.md) |
 | `istio_enabled` | Istio ambient service mesh: encrypted (mTLS) traffic between services. Default `true` |
 | `observability_enabled` | Whether the full monitoring stack (Prometheus/Grafana/Loki/Tempo) is deployed. Default `true` |
 | `observability_prometheus_retention`, `observability_prometheus_storage_size` | How long Prometheus keeps metrics (default `30d`) and its disk size (default `50Gi`) |

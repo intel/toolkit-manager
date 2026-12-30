@@ -5,6 +5,16 @@
 # Same inputs as listenerset.yaml. Tolerates a missing gateway, namespace or
 # ListenerSet API. gateway_listenerset_keep_grant keeps the host grant.
 
+# Before the delete, so the patch never names a certificate the Gateway no longer serves.
+- name: "gateway | listenerset | QAT key provider without this certificate"
+  ansible.builtin.include_role:
+    name: "{{ _gw_provider_role }}"
+    tasks_from: qat_key_provider.yaml
+    vars_from: "{{ cluster_distribution }}.yaml"
+  vars:
+    _eg_qat_exclude: "{{ [(_ls_cert_ref.namespace | default(gateway_listenerset_namespace)) ~ '/' ~ _ls_cert_ref.name] if gateway_tls_mode == 'selfsigned' else [] }}"
+  when: gateway_qat_enabled | default(false) | bool
+
 - name: "gateway | listenerset | Delete ListenerSet and its certificate"
   kubernetes.core.k8s:
     state: absent

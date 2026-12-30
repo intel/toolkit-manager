@@ -89,6 +89,13 @@
     success_msg: "Root CA certificate exported to '{{ gateway_ca_export_path }}'"
   when: gateway_tls_mode == 'selfsigned' and gateway_create
 
+- name: "gateway | QAT TLS offload"
+  ansible.builtin.include_role:
+    name: "{{ _gw_provider_role }}"
+    tasks_from: qat_validate.yaml
+    vars_from: "{{ cluster_distribution }}.yaml"
+  when: gateway_create and _gw_provider_role == 'envoy_gateway' and not (gateway_platform.openshift_routes | default(false) | bool)
+
 - name: "gateway | Validation passed"
   ansible.builtin.debug:
     msg: >-

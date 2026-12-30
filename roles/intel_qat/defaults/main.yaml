@@ -1,0 +1,74 @@
+---
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+#
+# Intel QuickAssist Technology (QAT): makes the QAT crypto VFs of a node available to pods as the
+# qat.intel.com/cy extended resource (and compression VFs as qat.intel.com/dc). Off by default
+# (intel_qat_enabled); the gateway's QAT TLS offload (gateway_qat_enabled) needs it.
+# Installs only where NFD labelled a node with intel.feature.node.kubernetes.io/qat=true
+# (a QAT device, the intel_qat driver and vfio-pci loaded), in its own intel-qat-plugin
+# namespace with the privileged Pod Security label (the plugin and its init containers
+# need hostPath volumes and access to sysfs).
+#
+# Only QAT devices in a crypto mode are used: on each QAT node an init step enables their VFs
+# (SR-IOV), binds the VFs to vfio-pci and gives their device files the group intel_qat_device_gid,
+# so non-root pods (the gateway runs as UID 65532) can open them through supplementalGroups.
+# QAT devices in compression mode (dc) are never touched: they keep no VFs, so the kernel and
+# other users (for example KV-cache compression) keep using them. Teardown turns the VFs off again.
+
+intel_qat_plugin_version: "0.37.3"
+intel_qat_plugin_manifest: "intel-qat-plugin-v{{ intel_qat_plugin_version }}.yaml"   # in files/
+# Image manifest digest of the tag above (single-arch amd64 image); replace together when bumping the version.
+intel_qat_plugin_image_digest: "sha256:fd2566127e6178a5bd046bf6adf0e2678e19ec9bb7e81272b244d11c8d1aecc8"
+intel_qat_plugin_image: "intel/intel-qat-plugin:{{ intel_qat_plugin_version }}@{{ intel_qat_plugin_image_digest }}"
+intel_qat_busybox_image: "busybox:1.36"
+
+# Service mode for the crypto QAT devices, set only while a device has no VFs: "asym" puts all of a
+# device's engines on RSA/ECC (TLS signing), "sym;asym" keeps the driver default. Empty = keep the
+# mode each device has. Compression (dc) devices are never changed.
+intel_qat_services: ""
+
+# Group that owns the QAT VF device files (/dev/vfio/<group>) on QAT nodes. Pods that use QAT as
+# non-root add it to securityContext.supplementalGroups. Any GID not used by another group.
+intel_qat_device_gid: 4944
+
+# Most VFs the plugin advertises per node, crypto and compression together (the plugin's own
+# default, 64, hides half of them on a node with 8 QAT devices x 16 VFs).
+intel_qat_max_devices: 128
+
+intel_qat_resource_crypto: qat.intel.com/cy
+intel_qat_node_label: intel.feature.node.kubernetes.io/qat
+intel_qat_namespace: intel-qat-plugin
+
+# The affinity keeps the pod on QAT nodes, so it tolerates whatever taints they carry
+# (the gateway's control-plane nodes included).
+intel_qat_tolerations:
+  - operator: Exists
+
+intel_qat_nfd_namespace: "{{ nfd_namespace | default('node-feature-discovery') }}"
+
+# Retries x 10s each: NFD labelling the nodes, and the plugin rolling out and advertising.
+intel_qat_nfd_retries: 30
+intel_qat_ready_retries: 30
+
+# The container and volumes of the VF setup step (files/qat-vf-setup.sh), shared by install and
+# teardown. Privileged: it writes the QAT sysfs files (SR-IOV, driver binding) and device files.
+intel_qat_vf_setup_container:
+  name: qat-vf-setup
+  image: "{{ intel_qat_busybox_image }}"
+  command: ["/bin/sh", "/scripts/qat-vf-setup.sh"]
+  env:
+    - {name: QAT_GID, value: "{{ intel_qat_device_gid | string }}"}
+    - {name: QAT_SERVICES, value: "{{ intel_qat_services }}"}
+  securityContext: {privileged: true, runAsUser: 0, readOnlyRootFilesystem: true}
+  volumeMounts:
+    - {name: sysfs, mountPath: /sys}
+    - {name: devdir, mountPath: /dev/vfio}
+    - {name: qat-vf-setup, mountPath: /scripts, readOnly: true}
+intel_qat_vf_setup_volumes:
+  - {name: sysfs, hostPath: {path: /sys}}
+  - {name: qat-vf-setup, configMap: {name: qat-vf-setup, defaultMode: 365}}
+
+# How the plugin picks VFs for a pod: "balanced" spreads them over the QAT devices (one per
+# device first), "packed" fills one device first, "" leaves the choice to the kubelet.
+intel_qat_allocation_policy: balanced

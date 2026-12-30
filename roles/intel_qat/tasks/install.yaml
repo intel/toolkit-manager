@@ -1,0 +1,154 @@
+---
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+- name: "intel_qat | Install"
+  environment:
+    KUBECONFIG: "{{ kubernetes_kubeconfig }}"
+  block:
+    - name: "intel_qat | Check the settings"
+      ansible.builtin.assert:
+        that:
+          - intel_qat_device_gid | string is match('^[0-9]+$')
+          - (intel_qat_device_gid | int) > 0
+          - intel_qat_max_devices | string is match('^[0-9]+$')
+          - (intel_qat_max_devices | int) > 0
+          - intel_qat_services in ['', 'sym;asym', 'asym;sym', 'asym', 'sym']
+          - intel_qat_allocation_policy in ['', 'balanced', 'packed']
+        fail_msg: >-
+          intel_qat_device_gid and intel_qat_max_devices must be positive whole numbers, and intel_qat_services empty or one of
+          sym;asym, asym, sym (crypto modes only; got '{{ intel_qat_services }}'), and
+          intel_qat_allocation_policy empty, balanced or packed.
+        quiet: true
+
+    - name: "intel_qat | Check NFD can take the QAT rule"
+      kubernetes.core.k8s_info:
+        api_version: apiextensions.k8s.io/v1
+        kind: CustomResourceDefinition
+        name: nodefeaturerules.nfd.k8s-sigs.io
+      register: _intel_qat_nfr_crd
+
+    - name: "intel_qat | Stop without NFD"
+      ansible.builtin.fail:
+        msg: >-
+          intel_qat needs Node Feature Discovery (the NodeFeatureRule API is missing).
+          Enable the node_feature_discovery component, then re-run: install intel_qat
+      when: _intel_qat_nfr_crd.resources | length == 0
+
+    - name: "intel_qat | Apply the NFD rule for QAT nodes"
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('ansible.builtin.file', 'nfd-rule-qat.yaml') | from_yaml }}"
+
+    - name: "intel_qat | Detect QAT nodes"
+      ansible.builtin.import_tasks: detect.yaml
+
+    - name: "intel_qat | Skip — no QAT node"
+      ansible.builtin.debug:
+        msg: >-
+          No node carries {{ intel_qat_node_label }}=true{{ ' (nodes with an Intel co-processor but no QAT label: '
+          ~ _intel_qat_candidate_nodes | join(', ') ~ '; is the intel_qat driver and vfio-pci loaded?)'
+          if _intel_qat_candidate_nodes | length > 0 else '' }} — QAT plugin not installed.
+      when: _intel_qat_nodes | length == 0
+
+    - name: "intel_qat | Install on the QAT nodes"
+      when: _intel_qat_nodes | length > 0
+      block:
+        - name: "intel_qat | QAT nodes"
+          ansible.builtin.debug:
+            msg: "QAT node(s): {{ _intel_qat_nodes | join(', ') }}"
+
+        # Two plugins on one node fight over the kubelet's device-plugin socket.
+        - name: "intel_qat | Look for a QAT plugin installed elsewhere"
+          kubernetes.core.k8s_info:
+            api_version: apps/v1
+            kind: DaemonSet
+            label_selectors:
+              - app=intel-qat-plugin
+          register: _intel_qat_existing
+
+        - name: "intel_qat | Stop on a QAT plugin from another install"
+          ansible.builtin.fail:
+            msg: >-
+              An Intel QAT plugin DaemonSet already runs in
+              {{ _intel_qat_elsewhere | map(attribute='metadata.namespace') | unique | join(', ') }}. Two plugins on one node
+              fight over the kubelet's device-plugin socket. Delete it (or its QatDevicePlugin resource),
+              then re-run: install intel_qat
+          vars:
+            _intel_qat_elsewhere: "{{ _intel_qat_existing.resources | rejectattr('metadata.namespace', 'equalto', intel_qat_namespace) | list }}"
+          when: _intel_qat_elsewhere | length > 0
+
+        - name: "intel_qat | Create the namespace (privileged Pod Security)"
+          kubernetes.core.k8s:
+            state: present
+            definition:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: "{{ intel_qat_namespace }}"
+                labels:
+                  pod-security.kubernetes.io/enforce: privileged
+                  pod-security.kubernetes.io/audit: privileged
+                  pod-security.kubernetes.io/warn: privileged
+
+        - name: "intel_qat | Ship the VF setup script"
+          kubernetes.core.k8s:
+            state: present
+            definition:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: qat-vf-setup
+                namespace: "{{ intel_qat_namespace }}"
+              data:
+                qat-vf-setup.sh: "{{ lookup('ansible.builtin.file', 'qat-vf-setup.sh') }}"
+
+        - name: "intel_qat | Load the vendored manifest"
+          ansible.builtin.set_fact:
+            _intel_qat_src: "{{ lookup('ansible.builtin.file', intel_qat_plugin_manifest) | from_yaml_all | select | selectattr('kind', 'equalto', 'DaemonSet') | first }}"
+
+        # The init step prepares only the crypto QAT devices (files/qat-vf-setup.sh); compression
+        # devices keep no VFs. It runs on every plugin start, so it also redoes the setup after a reboot.
+        - name: "intel_qat | Render the DaemonSet"
+          ansible.builtin.set_fact:
+            _intel_qat_ds: >-
+              {{ _intel_qat_src | combine({'metadata': {'namespace': intel_qat_namespace},
+                 'spec': {'template': {'spec': {
+                   'containers': [_intel_qat_src.spec.template.spec.containers[0] | combine({'image': intel_qat_plugin_image,
+                     'args': ['-max-num-devices', intel_qat_max_devices | string]
+                             + (['-allocation-policy', intel_qat_allocation_policy] if intel_qat_allocation_policy | length > 0 else [])})],
+                   'initContainers': [_intel_qat_init],
+                   'volumes': _intel_qat_src.spec.template.spec.volumes + _intel_qat_extra_volumes,
+                   'tolerations': intel_qat_tolerations,
+                   'affinity': {'nodeAffinity': {'requiredDuringSchedulingIgnoredDuringExecution': {
+                     'nodeSelectorTerms': [{'matchExpressions': [{'key': intel_qat_node_label, 'operator': 'In', 'values': ['true']}]}]}}}}}}},
+                 recursive=true) }}
+          vars:
+            _intel_qat_init: "{{ intel_qat_vf_setup_container | combine({'args': ['setup']}) }}"
+            _intel_qat_extra_volumes: "{{ intel_qat_vf_setup_volumes }}"
+
+        - name: "intel_qat | Apply the DaemonSet"
+          kubernetes.core.k8s:
+            state: present
+            definition: "{{ _intel_qat_ds }}"
+
+        - name: "intel_qat | Wait for the rollout"
+          ansible.builtin.include_tasks: rollout.yaml
+
+        - name: "intel_qat | Wait for the nodes to advertise QAT crypto VFs"
+          ansible.builtin.include_tasks: advertised.yaml
+
+        - name: "intel_qat | Warn — QAT nodes advertising no crypto VF"
+          ansible.builtin.debug:
+            msg: >-
+              WARNING: {{ _intel_qat_adv | dict2items | selectattr('value', 'equalto', 0) | map(attribute='key') | join(', ') }}
+              advertise no {{ intel_qat_resource_crypto }} (all QAT devices in compression mode? Only crypto devices are used;
+              check the qat-vf-setup init container logs). QAT TLS offload cannot use these nodes.
+          when: _intel_qat_adv | dict2items | selectattr('value', 'equalto', 0) | list | length > 0
+
+        - name: "intel_qat | ━━━ DONE ━━━"
+          ansible.builtin.debug:
+            msg: >-
+              Intel QAT plugin {{ intel_qat_plugin_version }} in {{ intel_qat_namespace }}:
+              {% for node, n in _intel_qat_adv.items() %}{{ node }} {{ n }} x {{ intel_qat_resource_crypto }}{{ '; ' if not loop.last }}{% endfor %}.
+              VF device files have group {{ intel_qat_device_gid }}.

@@ -1,0 +1,10 @@
+envoy-qat image
+
+This image combines:
+- Envoy, contrib build (https://github.com/envoyproxy/envoy), Apache License 2.0. Unchanged
+  upstream image docker.io/envoyproxy/envoy:contrib-<version>.
+- qatmgr from Intel QuickAssist Technology Library (https://github.com/intel/qatlib),
+  BSD 3-Clause License; see qatlib-LICENSE in this folder.
+- libnuma (https://github.com/numactl/numactl), LGPL-2.1; from the Ubuntu package of the base image.
+
+The Dockerfile and qat-entry script are part of Toolkit Manager and licensed under Apache-2.0.

@@ -1,0 +1,36 @@
+---
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+- name: "intel_qat | validate"
+  environment:
+    KUBECONFIG: "{{ kubernetes_kubeconfig }}"
+  block:
+    - name: "intel_qat | validate | Detect QAT nodes"
+      ansible.builtin.import_tasks: detect.yaml
+
+    - name: "intel_qat | validate | PASS — no QAT node"
+      ansible.builtin.debug:
+        msg: "No node carries {{ intel_qat_node_label }}=true; nothing to validate."
+      when: _intel_qat_nodes | length == 0
+
+    - name: "intel_qat | validate | QAT nodes"
+      when: _intel_qat_nodes | length > 0
+      block:
+        - name: "intel_qat | validate | Check the DaemonSet rollout"
+          ansible.builtin.include_tasks: rollout.yaml
+
+        - name: "intel_qat | validate | Read the advertised crypto VFs"
+          ansible.builtin.include_tasks: advertised.yaml
+
+        - name: "intel_qat | validate | Check every QAT node advertises {{ intel_qat_resource_crypto }}"
+          ansible.builtin.assert:
+            that: _intel_qat_missing | length == 0
+            fail_msg: "{{ _intel_qat_missing | join(', ') }} advertise no {{ intel_qat_resource_crypto }}."
+            quiet: true
+          vars:
+            _intel_qat_missing: "{{ _intel_qat_adv | dict2items | selectattr('value', 'equalto', 0) | map(attribute='key') | list }}"
+
+        - name: "intel_qat | validate | PASS"
+          ansible.builtin.debug:
+            msg: "Intel QAT plugin ready: {% for node, n in _intel_qat_adv.items() %}{{ node }} {{ n }} x {{ intel_qat_resource_crypto }}{{ '; ' if not loop.last }}{% endfor %}."

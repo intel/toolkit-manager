@@ -1,0 +1,92 @@
+---
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+- name: "intel_qat | teardown"
+  environment:
+    KUBECONFIG: "{{ kubernetes_kubeconfig }}"
+  block:
+    - name: "intel_qat | teardown | Detect QAT nodes"
+      ansible.builtin.import_tasks: detect.yaml
+
+    - name: "intel_qat | teardown | Look for the plugin namespace"
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Namespace
+        name: "{{ intel_qat_namespace }}"
+      register: _intel_qat_ns
+
+    - name: "intel_qat | teardown | Turn the QAT VFs off on each QAT node"
+      when: _intel_qat_nodes | length > 0 and _intel_qat_ns.resources | length > 0
+      block:
+        # The plugin holds the VFs; stop it first so the VFs can be removed.
+        - name: "intel_qat | teardown | Stop the plugin"
+          kubernetes.core.k8s:
+            api_version: apps/v1
+            kind: DaemonSet
+            name: intel-qat-plugin
+            namespace: "{{ intel_qat_namespace }}"
+            state: absent
+            wait: true
+
+        # A finished Job from an earlier run (kept for its TTL) would be reused and not run again.
+        - name: "intel_qat | teardown | Delete an earlier VF teardown Job"
+          kubernetes.core.k8s:
+            api_version: batch/v1
+            kind: Job
+            name: "qat-vf-teardown-{{ item | regex_replace('[^a-z0-9-]', '-') | truncate(40, True, '') }}"
+            namespace: "{{ intel_qat_namespace }}"
+            state: absent
+            delete_options: {propagationPolicy: Foreground}
+            wait: true
+          loop: "{{ _intel_qat_nodes }}"
+
+        - name: "intel_qat | teardown | Run the VF teardown Job per node"
+          kubernetes.core.k8s:
+            state: present
+            wait: true
+            wait_condition: {type: Complete, status: "True"}
+            wait_timeout: 120
+            definition:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: "qat-vf-teardown-{{ item | regex_replace('[^a-z0-9-]', '-') | truncate(40, True, '') }}"
+                namespace: "{{ intel_qat_namespace }}"
+              spec:
+                backoffLimit: 0
+                ttlSecondsAfterFinished: 300
+                template:
+                  spec:
+                    restartPolicy: Never
+                    nodeName: "{{ item }}"
+                    tolerations: "{{ intel_qat_tolerations }}"
+                    containers: ["{{ intel_qat_vf_setup_container | combine({'args': ['teardown']}) }}"]
+                    volumes: "{{ intel_qat_vf_setup_volumes + [{'name': 'devdir', 'hostPath': {'path': '/dev/vfio'}}] }}"
+          loop: "{{ _intel_qat_nodes }}"
+          ignore_errors: true  # keeps failed: true in the results for the warning below
+          register: _intel_qat_vf_teardown
+
+        - name: "intel_qat | teardown | Warn — VFs not turned off"
+          ansible.builtin.debug:
+            msg: >-
+              WARNING: the VF teardown did not complete on {{ _intel_qat_vf_teardown.results | selectattr('failed', 'equalto', true)
+              | map(attribute='item') | join(', ') }}. VFs stay on until reboot, or run on the node:
+              echo 0 > /sys/bus/pci/devices/<QAT device>/sriov_numvfs
+          when: _intel_qat_vf_teardown.results | selectattr('failed', 'equalto', true) | list | length > 0
+
+    - name: "intel_qat | teardown | Delete the plugin namespace"
+      kubernetes.core.k8s:
+        api_version: v1
+        kind: Namespace
+        name: "{{ intel_qat_namespace }}"
+        state: absent
+        wait: true
+
+    - name: "intel_qat | teardown | Delete the NFD rule"
+      kubernetes.core.k8s:
+        api_version: nfd.k8s-sigs.io/v1alpha1
+        kind: NodeFeatureRule
+        name: toolkit-manager-intel-qat
+        state: absent
+      failed_when: false

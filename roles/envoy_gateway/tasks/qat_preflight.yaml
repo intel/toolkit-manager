@@ -1,0 +1,64 @@
+---
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+#
+# gateway_qat_enabled: stop before the gateway changes when QAT TLS offload cannot work, so the
+# running gateway is never replaced by one that cannot start or cannot get its QAT VFs.
+
+- name: "envoy_gateway | QAT | Check the settings"
+  ansible.builtin.assert:
+    that:
+      - gateway_qat_image | default('') | length > 0
+      - gateway_qat_vfs | string is match('^[0-9]+$')
+      - (gateway_qat_vfs | int) > 0
+      - gateway_qat_poll_delay is match('^[0-9]+([.][0-9]+)?(ms|s)$')
+      - (gateway_qat_poll_delay | regex_replace('m?s$', '') | float)
+        / (1000 if gateway_qat_poll_delay is match('.*ms$') else 1) >= 0.001
+    fail_msg: >-
+      gateway_qat_enabled needs gateway_qat_image (an envoy-qat image built from images/envoy-qat
+      and pushed to your registry), gateway_qat_vfs a positive whole number, and gateway_qat_poll_delay
+      a duration of at least 1 ms, such as 0.001s or 1ms.
+    quiet: true
+
+- name: "envoy_gateway | QAT | Not on OpenShift"
+  ansible.builtin.assert:
+    that: cluster_distribution | default('kubernetes') != 'openshift'
+    fail_msg: "gateway_qat_enabled is not supported on OpenShift (the intel_qat component is Kubernetes only)."
+    quiet: true
+
+- name: "envoy_gateway | QAT | Envoy Gateway must allow EnvoyPatchPolicy"
+  ansible.builtin.assert:
+    that: gateway_platform.patch_policy_enabled | default(false) | bool
+    fail_msg: >-
+      gateway_qat_enabled adds the QAT key provider with an EnvoyPatchPolicy, but Envoy Gateway has
+      EnvoyPatchPolicy turned off (extensionApis.enableEnvoyPatchPolicy).
+    quiet: true
+
+# The gateway proxy runs on the control-plane nodes (DaemonSet) on Kubernetes; each needs the VFs.
+# Twice gateway_qat_vfs: in a rollout (maxSurge 1, maxUnavailable 0) the new pod needs its own VFs
+# while the old QAT pod still holds its VFs.
+- name: "envoy_gateway | QAT | Read the gateway nodes"
+  kubernetes.core.k8s_info:
+    kind: Node
+    label_selectors: "{{ ['node-role.kubernetes.io/control-plane'] if _envoy_gateway_proxy_shape == 'controlplane_daemonset' else [] }}"
+  register: _eg_qat_nodes
+
+- name: "envoy_gateway | QAT | Each gateway node must offer the QAT crypto VFs"
+  ansible.builtin.assert:
+    that: _eg_qat_short | length == 0
+    fail_msg: >-
+      gateway_qat_enabled needs {{ (gateway_qat_vfs | int) * 2 }} x qat.intel.com/cy on every gateway node
+      ({{ gateway_qat_vfs }} for the gateway pod and {{ gateway_qat_vfs }} for its replacement in a rollout), but
+      {% for n in _eg_qat_short %}{{ n.metadata.name }} offers {{ n.status.allocatable['qat.intel.com/cy'] | default(0) }}{{ ', ' if not loop.last }}{% endfor %}.
+      Install the intel_qat component (intel_qat_enabled: true) on nodes with QAT crypto devices, lower
+      gateway_qat_vfs, or set gateway_qat_enabled: false.
+    quiet: true
+  vars:
+    _eg_qat_short: >-
+      {%- set out = [] -%}
+      {%- for n in _eg_qat_nodes.resources | default([]) -%}
+        {%- if ((n.status.allocatable | default({}))['qat.intel.com/cy'] | default('0') | int) < (gateway_qat_vfs | int) * 2 -%}
+          {%- set _ = out.append(n) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
