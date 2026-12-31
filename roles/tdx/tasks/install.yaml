@@ -17,7 +17,7 @@
       kind: Namespace
       metadata:
         name: tdx-system
-        # Pod Security level privileged: the attestation Pod mounts host paths (/boot, /dev, configfs, /dev/tdx_guest)
+        # Pod Security level privileged: the attestation Pod mounts host paths (/dev, configfs, /dev/tdx_guest)
         # and runs one container without AppArmor, which the baseline level forbids.
         labels: >-
           {{ {'pod-security.kubernetes.io/enforce': 'privileged',

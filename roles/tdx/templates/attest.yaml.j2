@@ -36,15 +36,10 @@ spec:
             - /bin/sh
             - -ec
             - |
-              grep -Eq 'CONFIG_(INTEL_)?TDX_GUEST=y' "/host/boot/config-$(uname -r)" ||
-                { echo "ERROR: The node's kernel does not support TDX." >&2; exit 1; }
               test -e /host/dev/tdx_guest ||
                 { echo "ERROR: The TDX guest device is absent on the node." >&2; exit 1; }
               echo "OK: the node is a TDX guest."
           volumeMounts:
-            - name: host-boot
-              mountPath: /host/boot
-              readOnly: true
             - name: host-dev
               mountPath: /host/dev
               readOnly: true
@@ -159,10 +154,6 @@ spec:
       volumes:
         - name: attester-bin
           emptyDir: {}
-        - name: host-boot
-          hostPath:
-            path: /boot
-            type: Directory
         - name: host-dev
           hostPath:
             path: /dev

@@ -65,6 +65,15 @@ def test_attestation_container_gets_only_the_tdx_device_node():
                       "tdx-guest-device": "/dev/tdx_guest"}
 
 
+def test_support_check_relies_on_the_tdx_device_only():
+    # A kernel built with TDX guest support also runs in an ordinary VM; only a TD has the device.
+    pod = daemonset()["spec"]["template"]["spec"]
+    check = container(pod, "one-td-support-checks")
+    assert "test -e /host/dev/tdx_guest ||" in check["command"][-1]
+    assert [m["name"] for m in check["volumeMounts"]] == ["host-dev"]
+    assert "/boot" not in {v.get("hostPath", {}).get("path") for v in pod["volumes"]}
+
+
 def test_attester_is_built_from_the_pinned_commit():
     build = container(daemonset()["spec"]["template"]["spec"], "build-trustee-attester")
     assert env(build)["GUEST_COMPONENTS_REF"] == _DEFAULTS["tdx_guest_components_ref"]

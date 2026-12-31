@@ -1,4 +1,4 @@
-# Bare-Metal-Only Intel® TDX Attestation with an External Trustee
+# Intel® TDX Attestation with an External Trustee
 
 Intel® Trust Domain Extensions (Intel® TDX) uses hardware-backed memory encryption to isolate a virtual machine's memory from the host and hypervisor, helping protect data while it is in use. This guide covers remote attestation of an Intel® TDX guest using Confidential Containers Trustee, which runs on a separate, trusted Docker host reachable by the Kubernetes cluster over the network.
 
@@ -28,7 +28,7 @@ The evidence carries the quote but not the firmware's event log: the Pod isn't p
 - **TD size:** the vCPU count, memory, and disk size depend on the solution you deploy in the TD. Use the system requirements in that solution's documentation. The `tdx-measure` metadata must use the same vCPU count and memory as the TD.
 - **Trustee host:** a trusted Linux host with Docker Engine and the Docker Compose plugin, reachable from the TD on TCP `8080`.
 - **Administration host for `tdx-measure`:** a trusted Linux host with the Rust toolchain. Indirect boot (QCOW2 image) also needs `guestfish`, for example `sudo apt-get install libguestfs-tools` on Ubuntu. Direct boot with generated ACPI tables needs Docker with Buildx.
-- **TD guest OS:** a kernel with Intel® TDX guest support (`CONFIG_INTEL_TDX_GUEST`) and configfs quote reports (`CONFIG_TSM_REPORTS`), its kernel config file in `/boot`, the `/dev/tdx_guest` device, and configfs mounted at `/sys/kernel/config` (systemd mounts it at boot). The attestation Pod reads `/boot` and `/dev` and writes to `/sys/kernel/config` on the node. It isn't privileged, but it mounts host folders and runs its attester container without AppArmor confinement, so `tdx-system` needs the Pod Security level `privileged`. With `enforce_pss: true` (the default) the installer labels it so; with `enforce_pss: false` and a cluster that enforces Pod Security Admission, label `tdx-system` with `pod-security.kubernetes.io/enforce=privileged` yourself.
+- **TD guest OS:** a kernel with Intel® TDX guest support (`CONFIG_INTEL_TDX_GUEST`) and configfs quote reports (`CONFIG_TSM_REPORTS`), the `/dev/tdx_guest` device, and configfs mounted at `/sys/kernel/config` (systemd mounts it at boot). The attestation Pod reads `/dev` and writes to `/sys/kernel/config` on the node. It isn't privileged, but it mounts host folders and runs its attester container without AppArmor confinement, so `tdx-system` needs the Pod Security level `privileged`. With `enforce_pss: true` (the default) the installer labels it so; with `enforce_pss: false` and a cluster that enforces Pod Security Admission, label `tdx-system` with `pod-security.kubernetes.io/enforce=privileged` yourself.
 - **Network access from the TD:** each time the attestation Pod starts, it pulls the `busybox:1.36`, `rust:1.95.0-trixie`, and `debian:trixie-slim` images from Docker Hub, installs packages from the Debian mirrors, fetches the pinned `confidential-containers/guest-components` commit from GitHub, and builds `trustee-attester` with crates from crates.io and Git dependencies from GitHub. Behind a proxy, see [Configure this deployment](#2-configure-this-deployment).
 
 ## Prepare the Intel® TDX Guest VM
@@ -140,9 +140,11 @@ cd trustee
 git checkout 8b0f07877ee1564630f4c8fa204d4ea0eb3b0934
 ```
 
-#### Proxy for KBS
+#### Proxy for KBS and the Attestation Service
 
-To give the KBS container outbound proxy access, edit the existing `kbs.environment` list in `docker-compose.yml` and add the proxy variables. Use the proxy address reachable from the Trustee host, and keep the existing environment entries:
+Skip this step if the Trustee host reaches the internet directly. To check a quote, the Attestation Service (`as`) downloads Intel's certificates and security status for the platform from `https://api.trustedservices.intel.com`. Without that access, attestation fails, so your proxy or firewall must allow this address.
+
+Behind a proxy, add the proxy variables to the existing `environment` lists of both `kbs` and `as` in `docker-compose.yml`. Use your own proxy's address, as reachable from the Trustee host, and keep the existing environment entries:
 
 ```yaml
 services:
@@ -152,9 +154,15 @@ services:
       - HTTP_PROXY=http://<proxy-host>:<proxy-port>
       - HTTPS_PROXY=http://<proxy-host>:<proxy-port>
       - NO_PROXY=localhost,127.0.0.1,as,rvps
+  as:
+    environment:
+      - RUST_LOG
+      - HTTP_PROXY=http://<proxy-host>:<proxy-port>
+      - HTTPS_PROXY=http://<proxy-host>:<proxy-port>
+      - NO_PROXY=localhost,127.0.0.1,as,rvps
 ```
 
-Keep the Compose service names used for internal Trustee traffic in `NO_PROXY` so calls to the Attestation Service and RVPS bypass the outbound proxy. If the stack is already running, recreate KBS to apply the environment change with `docker compose up -d kbs`; rebuilding the image is not needed for proxy-variable changes.
+Keep the Compose service names used for internal Trustee traffic in `NO_PROXY` so calls to the Attestation Service and RVPS bypass the outbound proxy. Don't add `.intel.com` to it: the Attestation Service would then try to reach Intel's service without the proxy. If the stack is already running, recreate both containers to apply the environment change with `docker compose up -d kbs as`; rebuilding the image is not needed for proxy-variable changes.
 
 #### Patch the attestation policy
 
@@ -442,8 +450,7 @@ When attestation fails, the installer stops at the task `tdx | Fail attestation 
 
 | Message | Likely cause |
 |---|---|
-| `ERROR: The node's kernel does not support TDX.` | The check reads `/boot/config-$(uname -r)`. Either the kernel is built without `CONFIG_INTEL_TDX_GUEST`, or `/boot` is not mounted in the TD |
-| `ERROR: The TDX guest device is absent on the node.` | `/dev/tdx_guest` is missing: the node is not an Intel® TDX guest, or its TDX guest driver is not loaded |
+| `ERROR: The TDX guest device is absent on the node.` | `/dev/tdx_guest` is missing: the node is not an Intel® TDX guest, its kernel is built without `CONFIG_INTEL_TDX_GUEST`, or its TDX guest driver is not loaded |
 | `ERROR: configfs-tsm (/sys/kernel/config/tsm/report) is not available on the node.` | configfs is not mounted at `/sys/kernel/config` on the node (`mount -t configfs none /sys/kernel/config`), or the kernel lacks TSM report support (`CONFIG_TSM_REPORTS`) |
 | `ERROR: TDX attestation or KBS resource retrieval failed.` | Trustee is unreachable (check `kbs_address`, `no_proxy`, and the firewall), the token certificate has expired (the KBS log shows `Cannot verify token`; see [Renew the token certificate](#renew-the-token-certificate)), Trustee refused the TD (check the reference values; when the KBS log shows `PolicyDeny`, the attestation policy did not grade the TD `affirming`, and the AS log shows which trust claim failed), or the resource at `kbs_attestation_resource_path` does not exist |
 | `ERROR: KBS returned an empty resource.` | The resource file in KBS storage is empty |
