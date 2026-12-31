@@ -1,0 +1,17 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# false turns the attestation gate off (no attestation DaemonSet): for development only.
+tdx_attestation_enabled: true
+# Empty targets every node; set Kubernetes node labels here to restrict TDX workloads.
+tdx_node_selector: {}
+
+kbs_address: ""
+kbs_attestation_resource_path: "kbs:///default/key/1"
+
+# The guest-components commit the attestation Pod builds trustee-attester from.
+tdx_guest_components_ref: "8baed6d16e5df610c0c8973876e8d38c4bdad6b2"
+
+# How long the installer waits until every attestation Pod is Ready. The Pods first build trustee-attester and install
+# packages; on a slow network this alone takes minutes.
+tdx_attestation_timeout: 10m
